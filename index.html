@@ -166,7 +166,7 @@ table.std td{padding:6px 4px;border-bottom:1px solid var(--line)}
      REGLA DEL MUSCULO: la puntuacion del musculo es el PROMEDIO de sus 2 mejores
      ejercicios con aporte c >= 0.75 (puntuacion completa de cada uno); si solo hay uno,
      ese cuenta completo. Si no hay ninguno con c >= 0.75, se usa el mejor ejercicio con
-     c en [0.5,0.75) con puntuacion * 0.9. Con c < 0.5 no cuenta: si solo hay trabajo asi,
+     c en [0.5,0.75) con puntuacion * 0.7 ("estimado por trabajo secundario"). Con c < 0.5 no cuenta: si solo hay trabajo asi,
      el musculo queda "Sin rango" (solo trabajo secundario). No se distingue entre
      ejercicios con estandar real y estimados (est: true): se ordenan por puntuacion y se
      toman los 2 mejores, sin ponderar. Cada ejercicio usa su mejor e1RM historico, asi que
@@ -183,7 +183,7 @@ table.std td{padding:6px 4px;border-bottom:1px solid var(--line)}
      de press por debajo de la maquina; gemelos en maquina altos (como gemelos de pie);
      press inclinado en Smith ~ press inclinado con barra; remo en T < remo con barra;
      hack squat entre sentadilla y prensa; aductores/abductores sin rango propio salvo
-     abductores (gluteos 0.5, vale 90%). Curl unilateral: peso por brazo.
+     abductores (gluteos 0.5, vale 70%). Curl unilateral: peso por brazo.
    - "kg por lado" (side): el peso registrado es por lado de la maquina; el 1RM y el volumen
      usan peso x 2 (no aplica a ejercicios de peso corporal).
    - Ejercicios personalizados: sin "similar a" no tienen estandares (no dan rango);
@@ -397,22 +397,22 @@ var RF = (function () {
         var c = ex.m[mu.id], st = exStats[ex.id];
         if (!c || !st) return;
         var eff = null;
-        if (st.score !== null && c >= 0.5) eff = st.score * (c >= 0.75 ? 1 : 0.9);
+        if (st.score !== null && c >= 0.5) eff = st.score * (c >= 0.75 ? 1 : 0.7);
         items.push({ ex: ex, c: c, score: st.score, eff: eff, counts: false });
       });
       var prim = items.filter(function (i) { return i.c >= 0.75 && i.score !== null; }).sort(function (a, b) { return b.score - a.score; });
-      var score = null;
+      var score = null, viaSec = false;
       if (prim.length) {
         var top = prim.slice(0, 2);
         top.forEach(function (i) { i.counts = true; });
         score = top.reduce(function (t, i) { return t + i.score; }, 0) / top.length;
       } else {
         var sec = items.filter(function (i) { return i.eff !== null; }).sort(function (a, b) { return b.eff - a.eff; })[0];
-        if (sec) { sec.counts = true; score = sec.eff; }
+        if (sec) { sec.counts = true; score = sec.eff; viaSec = true; }
       }
       items.sort(function (a, b) { return (b.counts ? 1 : 0) - (a.counts ? 1 : 0) || b.c - a.c || (b.score || 0) - (a.score || 0); });
       var ld = lastBy[mu.id] || null;
-      return { id: mu.id, name: mu.name, score: score, items: items, only2: score === null && items.length > 0,
+      return { id: mu.id, name: mu.name, score: score, items: items, only2: score === null && items.length > 0, sec: viaSec,
         lastDate: ld, weeksSince: ld ? weeksBetween(ld, ref) : null };
     });
   }
@@ -421,7 +421,8 @@ var RF = (function () {
     var muscles = muscleStats(ex, sessions, ref);
     var sum = 0, count = 0;
     muscles.forEach(function (m) { if (m.score !== null) { sum += m.score; count++; } });
-    var overall = { count: count, total: MUSCLES.length, score: count ? sum / MUSCLES.length : null };
+    var overall = { count: count, total: MUSCLES.length, score: count ? sum / MUSCLES.length : null,
+      ranked: count ? sum / count : null, provisional: count > 0 && count < MUSCLES.length };
     return { ex: ex, muscles: muscles, overall: overall };
   }
   // Compara dos computeAll y devuelve las subidas de escalon
@@ -484,7 +485,7 @@ var RF = (function () {
     if (st.rpe) t += ' @RPE ' + st.rpe;
     return t;
   }
-  var LEGEND = 'Los rangos son una escala de 0 a 100 (Hierro, Bronce, Plata, Oro, Platino, Diamante, Leyenda; cada uno con subniveles III, II, I). Se calculan con el 1RM estimado (la carga máxima para 1 repetición) dividido por el peso corporal, comparado con estándares por ejercicio y sexo. El rango de un músculo es el promedio de sus 2 mejores ejercicios principales (aporte >= 75%; si solo hay uno, ese); el general es la suma de los 12 músculos / 12.';
+  var LEGEND = 'Los rangos son una escala de 0 a 100 (Hierro, Bronce, Plata, Oro, Platino, Diamante, Leyenda; cada uno con subniveles III, II, I). Se calculan con el 1RM estimado (la carga máxima para 1 repetición) dividido por el peso corporal, comparado con estándares por ejercicio y sexo. El rango de un músculo es el promedio de sus 2 mejores ejercicios principales (aporte >= 75%; si solo hay uno, ese); si no tiene ninguno, se estima con su mejor ejercicio secundario (aporte 50-74%) al 70%; el general es la suma de los 12 músculos / 12 (los músculos sin rango cuentan 0).';
   var WEEK_NOTE = 'Series efectivas: músculo principal (aporte >= 75%) = 1 serie, secundario (aporte 50-74%) = 0,5 series.';
   // Exporta el entrenamiento de un dia (todas las sesiones de esa fecha) como Markdown + JSON para un entrenador IA.
   // Compara con el historial ANTERIOR a ese dia; rangos calculados con datos hasta el cierre de ese dia.
@@ -1181,7 +1182,7 @@ var RF = (function () {
       '<h4>1RM estimado</h4><p>Fórmula de Epley: <b>peso × (1 + reps / 30)</b>, con un tope de 12 reps (con más, la fórmula se dispara). En peso corporal: (peso corporal × factor + lastre) × (1 + reps / 30).</p>' +
       '<h4>Ratio y escala de 0 a 100</h4><p>Ratio = 1RM / peso corporal. Cada ejercicio tiene cinco estándares (principiante, novato, intermedio, avanzado, élite), distintos para hombre y mujer, anclados en 15, 30, 50, 70 y 85 puntos; hasta 100 por encima de la élite.</p>' +
       '<h4>7 rangos × 3 subniveles</h4><p>' + RF.RANKS.map(function (r) { return '<span class="pill" style="color:' + r.color + '">' + esc(r.name) + '</span>'; }).join('') + '</p><p>Cada rango tiene 3 subniveles (III, II, I): 21 escalones de unos 4,8 puntos.</p>' +
-      '<h4>Rango de un músculo</h4><p>Cuentan los ejercicios con aporte de 75% o más: el músculo toma el promedio de sus <b>2 mejores</b> (si solo hay uno, ese). Si no hay ninguno, vale el mejor con aporte de 50% a 74% al 90%. Por debajo de 50% no cuenta. Cada ejercicio usa tu mejor marca histórica, así que el rango no baja con el tiempo.</p>' +
+      '<h4>Rango de un músculo</h4><p>Cuentan los ejercicios con aporte de 75% o más: el músculo toma el promedio de sus <b>2 mejores</b> (si solo hay uno, ese). Si no hay ninguno, vale el mejor con aporte de 50% a 74% al 70% y se marca como «estimado por trabajo secundario». Por debajo de 50% no cuenta. Cada ejercicio usa tu mejor marca histórica, así que el rango no baja con el tiempo.</p>' +
       '<h4>Rango general</h4><p>Suma de las puntuaciones de los 12 músculos dividida entre 12. Un músculo sin rango cuenta como 0.</p>' +
       '<h4>kg por lado</h4><p>En máquinas cargadas por lado, activa "kg por lado" y anota el peso de un solo lado: el 1RM y el volumen usan el doble.</p>' +
       '<h4>Rango estimado en máquinas y poleas</h4><p>Cada máquina carga distinto, así que sus estándares son aproximados: el rango se marca como <b>estimado</b>.</p>' +
@@ -1201,7 +1202,7 @@ var RF = (function () {
   // Un grupo por musculo (cabecera con su rango) y debajo los ejercicios registrados cuyo musculo principal es ese.
   function muscleGroup(m, exs) {
     var ri = m.score === null ? null : RF.rankInfo(m.score), stale = staleTag(m);
-    var sub = (ri ? esc(ri.label) : (m.only2 ? 'Sin rango · solo trabajo secundario' : 'Sin rango')) + (stale ? ' · <span class="stale">' + esc(stale) + '</span>' : '');
+    var sub = (ri ? esc(ri.label) + (m.sec ? ' · estimado por trabajo secundario' : '') : (m.only2 ? 'Sin rango · solo trabajo secundario' : 'Sin rango')) + (stale ? ' · <span class="stale">' + esc(stale) + '</span>' : '');
     var h = '<details class="grp" data-m="' + m.id + '"' + (ui.open[m.id] ? ' open' : '') + '><summary>' + emblem(ri ? ri.rank : null, 36) +
       '<div class="sp"><div class="nm">' + esc(m.name) + '</div><div class="mut">' + sub + '</div></div>' +
       '<div class="sc" style="color:' + (ri ? ri.color : 'var(--mut)') + '">' + (ri ? Math.round(m.score) : '–') + '</div></summary>';
@@ -1214,7 +1215,7 @@ var RF = (function () {
     if (!m) return '<div class="card mut" style="text-align:center">Toca un músculo de la silueta (o de la lista) para ver su rango.</div>';
     var ri = m.score === null ? null : RF.rankInfo(m.score), stale = staleTag(m);
     var h = '<div class="card"><div class="big">' + emblem(ri ? ri.rank : null, 64) + '<div class="sp"><div class="t1" style="' + (ri ? 'color:' + ri.color : '') + '">' + esc(m.name) + '</div>' +
-      '<div>' + (ri ? esc(ri.label) + ' · ' + Math.round(m.score) + '/100' : 'Sin rango' + (m.only2 ? ' · solo trabajo secundario' : '')) + '</div>' +
+      '<div>' + (ri ? esc(ri.label) + ' · ' + Math.round(m.score) + '/100' + (m.sec ? '</div><div class="mut">Estimado por trabajo secundario (70%): registra un ejercicio directo para medirlo de verdad.' : '') : 'Sin rango' + (m.only2 ? ' · solo trabajo secundario' : '')) + '</div>' +
       (stale ? '<div class="mut stale">' + esc(stale) + '</div>' : '') + '</div></div>';
     if (ri) h += '<div style="margin-top:10px">' + bar(ri.frac, ri.color) + '</div><div class="mut" style="margin-top:4px">' + (ri.next ? 'Siguiente: ' + esc(ri.next) : 'Rango máximo') + '</div>';
     function line(i) {
@@ -1249,7 +1250,8 @@ var RF = (function () {
     if (o.score !== null) {
       var ri = RF.rankInfo(o.score);
       h += '<div class="card"><div class="big">' + emblem(ri.rank, 92, 'glow') + '<div class="sp"><div class="mut">RANGO GENERAL</div><div class="t1" style="color:' + ri.color + '">' + esc(ri.label) + '</div>' +
-        '<div class="mut">' + Math.round(o.score) + '/100 · ' + o.count + '/' + o.total + ' músculos con rango</div></div></div>' +
+        '<div class="mut">' + Math.round(o.score) + '/100 · ' + o.count + '/' + o.total + ' músculos con rango' + (o.provisional ? ' · <b>provisional</b>' : '') + '</div>' +
+        (o.provisional ? '<div class="mut" style="margin-top:4px">Promedio de los músculos con rango: <b style="color:' + RF.rankInfo(o.ranked).color + '">' + esc(RF.rankInfo(o.ranked).label) + '</b> (' + Math.round(o.ranked) + ')</div>' : '') + '</div></div>' +
         '<div style="margin-top:12px">' + bar(ri.frac, ri.color) + '</div><div class="mut" style="margin-top:4px">' + (ri.next ? 'Siguiente: ' + esc(ri.next) : 'Rango máximo') + '</div>' +
         '<div class="mut" style="margin-top:8px">Entrena todos los músculos para subir tu rango general (los que no tienen rango cuentan como 0).</div></div>';
     } else {
