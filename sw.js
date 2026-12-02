@@ -1,5 +1,5 @@
 // Rango Fit service worker: caché para uso sin conexión (stale-while-revalidate).
-const CACHE = 'rangofit-v2';
+const CACHE = 'rangofit-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 // Sin skipWaiting automático: la app muestra "Nueva versión disponible" y envía el mensaje.
 self.addEventListener('install', e => {

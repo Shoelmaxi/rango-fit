@@ -160,6 +160,16 @@ table.std td{padding:6px 4px;border-bottom:1px solid var(--line)}
    - Rango general = suma de las puntuaciones de los 12 musculos / 12; un musculo
      sin rango cuenta 0. Hay que entrenar todos los musculos para subirlo.
    - Series efectivas (resumen de exportacion): c >= 0.75 = 1 serie, c en [0.5,0.75) = 0.5.
+   - Maquinas y poleas (est: true): los estandares son aproximados (ratio 1RM/peso corporal
+     sobre la carga del selector o los discos, estilo strengthlevel) y varian segun la maquina,
+     asi que el rango se marca como "estimado". Coherencia buscada: pec deck < press de pecho
+     en maquina; pec deck reverso < pec deck; poleas de brazo (curl, triceps) bajas; poleas
+     de press por debajo de la maquina; gemelos en maquina altos (como gemelos de pie);
+     press inclinado en Smith ~ press inclinado con barra; remo en T < remo con barra;
+     hack squat entre sentadilla y prensa; aductores/abductores sin rango propio salvo
+     abductores (gluteos 0.5, vale 90%). Curl unilateral: peso por brazo.
+   - "kg por lado" (side): el peso registrado es por lado de la maquina; el 1RM y el volumen
+     usan peso x 2 (no aplica a ejercicios de peso corporal).
    - Ejercicios personalizados: sin "similar a" no tienen estandares (no dan rango);
      con "similar a" heredan estandares, musculos y factor de peso corporal.
    ========================================================================== */
@@ -191,8 +201,9 @@ var RF = (function () {
     o = o || {};
     var bw = o.bw || 0;
     var f = o.f || (bw ? 0.75 : 0.6);
+    var est = o.est !== undefined ? !!o.est : (equip === 'Máquina' || equip === 'Polea');
     var ex = {
-      id: id, name: name, equip: equip, bw: bw, m: m, stdH: std,
+      id: id, name: name, equip: equip, bw: bw, m: m, stdH: std, est: est,
       stdM: std.map(function (x) { return Math.round(x * f * 1000) / 1000; })
     };
     CATALOG.push(ex); byId[id] = ex;
@@ -225,11 +236,29 @@ var RF = (function () {
   E('extension', 'Extensión de cuádriceps', 'Máquina', [0.4, 0.7, 1.0, 1.5, 2.0], { cuadriceps: 1 });
   E('curl_fem', 'Curl femoral', 'Máquina', [0.3, 0.5, 0.8, 1.1, 1.5], { isquios: 1 });
   E('gemelo_sent', 'Gemelos sentado', 'Máquina', [0.5, 1.0, 1.5, 2.0, 2.5], { pantorrillas: 1 });
-  E('jalon', 'Jalón al pecho', 'Polea', [0.5, 0.75, 1.0, 1.5, 1.75], { espalda: 1, biceps: 0.5, antebrazos: 0.2 });
+  E('jalon', 'Jalón al pecho en polea', 'Polea', [0.5, 0.75, 1.0, 1.5, 1.75], { espalda: 1, biceps: 0.5, antebrazos: 0.2 });
   E('remo_polea', 'Remo en polea baja', 'Polea', [0.5, 0.75, 1.0, 1.5, 1.75], { espalda: 1, trapecio: 0.5, biceps: 0.4 });
   E('triceps_pol', 'Extensión de tríceps en polea', 'Polea', [0.2, 0.4, 0.7, 1.1, 1.5], { triceps: 1 });
   E('face', 'Face pull', 'Polea', [0.15, 0.3, 0.5, 0.7, 0.95], { trapecio: 0.7, hombros: 0.6 });
   E('crunch_pol', 'Crunch en polea', 'Polea', [0.25, 0.5, 0.8, 1.1, 1.5], { abdomen: 1 });
+  // Maquina / polea (rango estimado: ver nota de estandares)
+  E('inc_smith', 'Press inclinado en Smith', 'Máquina', [0.4, 0.65, 1.0, 1.4, 1.75], { pecho: 1, hombros: 0.5, triceps: 0.5 });
+  E('remo_t', 'Remo en T', 'Máquina', [0.4, 0.65, 0.95, 1.35, 1.7], { espalda: 1, biceps: 0.5, trapecio: 0.5 });
+  E('pec_deck', 'Pec deck', 'Máquina', [0.3, 0.5, 0.8, 1.15, 1.5], { pecho: 1 });
+  E('pec_deck_rev', 'Pec deck reverso', 'Máquina', [0.2, 0.35, 0.6, 0.85, 1.15], { hombros: 1, trapecio: 0.5 });
+  E('pullover_pol', 'Pullover en polea', 'Polea', [0.2, 0.4, 0.65, 0.95, 1.3], { espalda: 1 });
+  E('militar_maq', 'Press militar en máquina', 'Máquina', [0.3, 0.5, 0.8, 1.15, 1.5], { hombros: 1, triceps: 0.5 });
+  E('militar_pol', 'Press militar en polea', 'Polea', [0.2, 0.35, 0.55, 0.8, 1.1], { hombros: 1, triceps: 0.5 });
+  E('triceps_nuca', 'Extensión de tríceps tras nuca en polea', 'Polea', [0.15, 0.3, 0.5, 0.8, 1.1], { triceps: 1 });
+  E('curl_pol', 'Curl de bíceps en polea', 'Polea', [0.15, 0.3, 0.5, 0.75, 1.0], { biceps: 1, antebrazos: 0.3 });
+  E('martillo_pol', 'Curl martillo en polea', 'Polea', [0.15, 0.3, 0.45, 0.7, 0.95], { biceps: 1, antebrazos: 0.5 });
+  E('curl_uni_pol', 'Curl unilateral en polea', 'Polea', [0.08, 0.15, 0.25, 0.4, 0.55], { biceps: 1 });
+  E('curl_inv_pol', 'Curl invertido en polea', 'Polea', [0.1, 0.2, 0.35, 0.55, 0.75], { antebrazos: 1, biceps: 0.5 });
+  E('remo_uni_maq', 'Remo unilateral en máquina', 'Máquina', [0.3, 0.5, 0.8, 1.1, 1.45], { espalda: 1, biceps: 0.5 });
+  E('gemelo_maq', 'Gemelos en máquina', 'Máquina', [0.8, 1.4, 2.0, 2.75, 3.5], { pantorrillas: 1 });
+  E('aductores', 'Aductores en máquina', 'Máquina', [0.4, 0.7, 1.1, 1.55, 2.0], { cuadriceps: 0.3, gluteos: 0.3 });
+  E('abductores', 'Abductores en máquina', 'Máquina', [0.4, 0.7, 1.1, 1.6, 2.1], { gluteos: 0.5 });
+  E('hack', 'Hack squat', 'Máquina', [0.75, 1.4, 2.0, 2.8, 3.6], { cuadriceps: 1, gluteos: 0.5 });
   // Peso corporal (1RM efectivo = (peso*factor + lastre)*(1+reps/30))
   E('dominadas', 'Dominadas', 'Peso corporal', [1.0, 1.17, 1.4, 1.67, 2.0], { espalda: 1, biceps: 0.6, antebrazos: 0.3 }, { bw: 1 });
   E('fondos', 'Fondos en paralelas', 'Peso corporal', [1.0, 1.2, 1.5, 1.8, 2.2], { triceps: 1, pecho: 0.6, hombros: 0.4 }, { bw: 1 });
@@ -253,7 +282,7 @@ var RF = (function () {
         id: c.id, name: c.name, custom: true, like: base ? base.id : null,
         equip: base ? base.equip : (c.type === 'bw' ? 'Peso corporal' : 'Personalizado'),
         bw: base ? base.bw : (c.type === 'bw' ? 1 : 0), m: m,
-        stdH: base ? base.stdH : null, stdM: base ? base.stdM : null
+        stdH: base ? base.stdH : null, stdM: base ? base.stdM : null, est: base ? !!base.est : false
       };
       CUSTOM.push(ex); byId[ex.id] = ex;
     });
@@ -266,8 +295,10 @@ var RF = (function () {
     var re = Math.min(r, 12);
     return r === 1 ? w : w * (1 + re / 30);
   }
-  function setE1RM(ex, set, bw) {
-    var r = +set.r, w = +set.w || 0;
+  // side (kg por lado): el peso registrado es por lado, el 1RM usa peso x 2 (no aplica a peso corporal).
+  function sideMul(ex, set, side) { return !ex.bw && (side || (set && set.side)) ? 2 : 1; }
+  function setE1RM(ex, set, bw, side) {
+    var r = +set.r, w = (+set.w || 0) * sideMul(ex, set, side);
     if (!(r > 0) || r > 100) return 0;
     if (ex.bw) {
       var base = (+bw || 0) * ex.bw + w;
@@ -277,8 +308,8 @@ var RF = (function () {
     return epley(w, r);
   }
   // Volumen de una serie: carga x reps (en peso corporal incluye el peso del cuerpo * factor + lastre).
-  function setVolume(ex, set, bw) {
-    var w = +set.w || 0, r = +set.r || 0;
+  function setVolume(ex, set, bw, side) {
+    var w = (+set.w || 0) * sideMul(ex, set, side), r = +set.r || 0;
     var load = ex.bw ? Math.max(0, (+bw || 0) * ex.bw + w) : w;
     return load * r;
   }
@@ -287,7 +318,7 @@ var RF = (function () {
     var bw = sessionBw(s, fallbackBw), v = 0;
     s.exercises.forEach(function (it) {
       var ex = byId[it.ex]; if (!ex) return;
-      it.sets.forEach(function (st) { v += setVolume(ex, st, bw); });
+      it.sets.forEach(function (st) { v += setVolume(ex, st, bw, it.side); });
     });
     return v;
   }
@@ -314,7 +345,7 @@ var RF = (function () {
       s.exercises.forEach(function (it) {
         var ex = byId[it.ex]; if (!ex) return;
         var m = 0;
-        it.sets.forEach(function (st) { m = Math.max(m, setE1RM(ex, st, sbw)); });
+        it.sets.forEach(function (st) { m = Math.max(m, setE1RM(ex, st, sbw, it.side)); });
         if (m <= 0) return;
         var o = out[ex.id] || (out[ex.id] = { id: ex.id, best: 0, ratio: 0, pts: {} });
         o.pts[s.date] = Math.max(o.pts[s.date] || 0, m);
@@ -369,21 +400,21 @@ var RF = (function () {
     return ups;
   }
   // Si el mejor e1RM de las series nuevas supera 1.5x el mejor historico previo (con historial), devuelve la serie.
-  function checkJump(sessions, exId, sets, bw, excludeId) {
+  function checkJump(sessions, exId, sets, bw, excludeId, side) {
     var ex = byId[exId]; if (!ex) return null;
     var prev = 0;
     sessions.forEach(function (s) {
       if (excludeId && s.id === excludeId) return;
       s.exercises.forEach(function (e) {
         if (e.ex !== exId) return;
-        e.sets.forEach(function (st) { prev = Math.max(prev, setE1RM(ex, st, sessionBw(s, bw))); });
+        e.sets.forEach(function (st) { prev = Math.max(prev, setE1RM(ex, st, sessionBw(s, bw), e.side)); });
       });
     });
     if (!(prev > 0)) return null;
     var best = null;
     sets.forEach(function (st) {
-      var e = setE1RM(ex, st, bw);
-      if (e > prev * 1.5 && (!best || e > best.e)) best = { set: st, e: e, prev: prev, ex: ex };
+      var e = setE1RM(ex, st, bw, side);
+      if (e > prev * 1.5 && (!best || e > best.e)) best = { set: st, e: e, prev: prev, ex: ex, side: !!side && !ex.bw };
     });
     return best;
   }
@@ -395,10 +426,10 @@ var RF = (function () {
     var p = s.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n);
     return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
   }
-  function fmtSet(ex, st) {
+  function fmtSet(ex, st, side) {
     var w = +st.w || 0, t;
     if (ex.bw) t = (w ? 'peso corporal ' + (w > 0 ? '+ ' : '- ') + r1(Math.abs(w)) + ' kg' : 'peso corporal') + ' × ' + st.r;
-    else t = r1(w) + ' kg × ' + st.r;
+    else t = r1(w) + ((side || st.side) ? ' kg/lado' : ' kg') + ' × ' + st.r;
     if (st.rpe) t += ' @RPE ' + st.rpe;
     return t;
   }
@@ -421,7 +452,7 @@ var RF = (function () {
       if (s.routine && routines.indexOf(s.routine) < 0) routines.push(s.routine);
       s.exercises.forEach(function (it) {
         if (!map[it.ex]) { map[it.ex] = []; order.push(it.ex); }
-        it.sets.forEach(function (st) { map[it.ex].push({ w: st.w, r: st.r, rpe: st.rpe, bw: sb }); });
+        it.sets.forEach(function (st) { map[it.ex].push({ w: st.w, r: st.r, rpe: st.rpe, bw: sb, side: !!it.side && !byId[it.ex].bw }); });
       });
     });
     var totalVol = 0;
@@ -431,6 +462,7 @@ var RF = (function () {
         var e = setE1RM(ex, st, st.bw); best = Math.max(best, e);
         vol += setVolume(ex, st, st.bw);
         var o = { peso_kg: st.w, reps: st.r, e1rm_kg: r1(e) };
+        if (st.side) o.por_lado = true;
         if (st.rpe) o.rpe = st.rpe;
         return o;
       });
@@ -438,15 +470,16 @@ var RF = (function () {
       var hist = [];
       for (var i = prior.length - 1; i >= 0 && hist.length < 3; i--) {
         prior[i].exercises.forEach(function (it) {
-          if (it.ex === id && hist.length < 3) hist.push({ fecha: prior[i].date, series: it.sets.map(function (st) { return fmtSet(ex, st); }) });
+          if (it.ex === id && hist.length < 3) hist.push({ fecha: prior[i].date, series: it.sets.map(function (st) { return fmtSet(ex, st, it.side); }) });
         });
       }
       var prev = cb.ex[id] ? cb.ex[id].best : null;
       var st2 = ca.ex[id], ri = st2 && st2.score !== null ? rankInfo(st2.score) : null;
-      return { id: id, nombre: ex.name, equipo: ex.equip, mancuerna: ex.equip === 'Mancuerna', peso_corporal: !!ex.bw, series: sets, volumen_kg: Math.round(vol),
+      var anySide = map[id].some(function (st) { return st.side; });
+      return { id: id, nombre: ex.name, equipo: ex.equip, mancuerna: ex.equip === 'Mancuerna', peso_corporal: !!ex.bw, por_lado: anySide, series: sets, volumen_kg: Math.round(vol),
         mejor_1rm_kg: r1(best), mejor_1rm_previo_kg: prev === null ? null : r1(prev),
         pr: prev === null ? null : best > prev + 0.05, delta_kg: prev === null ? null : r1(best - prev),
-        rango: ri ? ri.label : 'Sin estándares', puntuacion: ri ? Math.round(st2.score) : null,
+        rango: ri ? ri.label + (ex.est ? ' (estimado: máquina/polea)' : '') : 'Sin estándares', rango_estimado: !!(ri && ex.est), puntuacion: ri ? Math.round(st2.score) : null,
         sesiones_anteriores: hist, _ex: ex };
     });
     var worked = ca.muscles.filter(function (m) {
@@ -478,7 +511,7 @@ var RF = (function () {
     var obj = {
       app: 'Rango Fit', fecha: date,
       perfil: { sexo: p.sex === 'M' ? 'Mujer' : 'Hombre', peso_corporal_sesion_kg: r1(dayBw), edad: p.age || null, objetivo: goal },
-      notas: ['Los pesos en ejercicios con mancuernas son por mancuerna.', LEGEND],
+      notas: ['Los pesos en ejercicios con mancuernas son por mancuerna.', 'Series "kg/lado" (por_lado): el peso es por lado de la máquina; el 1RM y el volumen usan el doble.', LEGEND],
       rutina: routines.length ? routines.join(', ') : null,
       ejercicios: exs.map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { if (k !== '_ex') o[k] = e[k]; }); return o; }),
       resumen: { volumen_total_kg: Math.round(totalVol), musculos_trabajados: worked, cambios_de_rango: ups,
@@ -491,7 +524,7 @@ var RF = (function () {
     var L = [];
     L.push('# Entrenamiento del ' + date + ' (' + wd + ')');
     L.push('Datos de la app Rango Fit. 1RM estimado con Epley (peso x (1 + reps/30), con un máximo de 12 reps); en peso corporal incluye el peso del cuerpo. Volumen = suma de carga x reps (en peso corporal incluye el peso del cuerpo).');
-    L.push('Nota: los pesos en ejercicios con mancuernas son por mancuerna. ' + LEGEND);
+    L.push('Nota: los pesos en ejercicios con mancuernas son por mancuerna. Las series en "kg/lado" son por lado de la máquina (el 1RM y el volumen usan el doble). Los rangos de máquinas y poleas son estimados (varían según la máquina). ' + LEGEND);
     L.push('');
     L.push('- Atleta: ' + obj.perfil.sexo + ', ' + obj.perfil.peso_corporal_sesion_kg + ' kg de peso corporal en esta sesión' + (p.age ? ', ' + p.age + ' años' : ''));
     if (goal) L.push('- Objetivo: ' + goal);
@@ -540,7 +573,16 @@ var RF = (function () {
     var t = m[3] ? m[3] : m[1] + '-' + m[2];
     return t.split('-').every(function (x) { return +x >= 1 && +x <= 100; }) ? t : '';
   }
+  var synCable = false; // el nombre menciona polea/cable: el curl martillo no es de mancuernas
   var SYN = [
+    [/\b(?:con )?brazo atras\b/g, ''],
+    [/\b(?:smith machine|multipower|smith)\b/g, 'smith'],
+    [/\breverse (?:pec ?deck|fly|flyes)\b|\brear delt (?:fly|machine)\b/g, 'pec deck reverso'],
+    [/\b(?:peck|pec) ?deck\b|\bpeck fly\b|\bmachine fly\b|\baperturas? en maquina\b/g, 'pec deck'],
+    [/\bt bar(?: rows?)?\b|\bbarra t\b/g, 'remo t'],
+    [/\bchest press(?: machine)?\b/g, 'press pecho maquina'],
+    [/\badductors?(?: machine)?\b/g, 'aductor maquina'], [/\babductors?(?: machine)?\b/g, 'abductor maquina'],
+    [/\bhack squats?\b|\bsentadilla hack\b/g, 'hack squat'],
     [/\bdumbbells?\b|\bdb\b/g, 'mancuerna'], [/\bbarbell\b|\bbb\b/g, 'barra'],
     [/\brdl\b|\bromanian deadlift\b/g, 'peso muerto rumano'], [/\bdeadlifts?\b/g, 'peso muerto'],
     [/\bfront squats?\b/g, 'sentadilla frontal'], [/\bsquats?\b/g, 'sentadilla'],
@@ -554,13 +596,15 @@ var RF = (function () {
     [/\bseated calf(?: raises?)?\b/g, 'gemelo sentado'], [/\bcalf raises?\b/g, 'elevacion talon pie'],
     [/\b(?:elevacion(?:es)?|levantamientos?|extension(?:es)?) (?:de )?(?:gemelos?|pantorrillas?|talon(?:es)?)(?: de pie)?\b|\bgemelos? de pie\b|\bpantorrillas?\b/g, 'elevacion talon pie'],
     [/\bgemelos? sentado\b/g, 'gemelo sentado'],
-    [/\b(?:curl )?(?:martillo|hammer)(?: curls?)?\b/g, 'curl mancuernas'],
+    [/\b(?:curl )?(?:martillo|hammer)(?: curls?)?\b/g, function () { return synCable ? 'curl martillo' : 'curl mancuernas'; }],
     [/\bhip thrusts?\b|\bglute bridges?\b|\bpuente de gluteos\b/g, 'hip thrust'],
     [/\b(?:triceps )?pushdowns?\b|\btriceps push ?downs?\b/g, 'extension triceps polea'],
     [/\bskull ?crushers?\b/g, 'press frances'], [/\bwrist curls?\b/g, 'curl muneca'], [/\bshrugs?\b/g, 'encogimiento barra'],
     [/\b(?:cable|seated) rows?\b/g, 'remo polea'], [/\b(?:bent over|bent-over) rows?\b/g, 'remo barra'], [/\brows?\b/g, 'remo'],
-    [/\b(?:chin|pull) ?ups?\b/g, 'dominada']
+    [/\b(?:chin|pull) ?ups?\b/g, 'dominada'],
+    [/\b(?:cable|pulley)\b/g, 'polea']
   ];
+  var EQUIP = { polea: 1, maquina: 1, smith: 1, mancuerna: 1, barra: 1 };
   var STOP = { de: 1, del: 1, con: 1, en: 1, la: 1, el: 1, los: 1, las: 1, al: 1, a: 1, y: 1, para: 1, por: 1, un: 1, una: 1, the: 1, of: 1, with: 1, on: 1, in: 1,
     libre: 1, plano: 1, plana: 1, clasico: 1, clasica: 1, tradicional: 1, ejercicio: 1 };
   function stem(t) {
@@ -571,8 +615,11 @@ var RF = (function () {
   function nameTokens(name) {
     var s = ' ' + normTxt(name).replace(/[-_/]/g, ' ').replace(/[^a-z0-9ñ ]/g, ' ') + ' ';
     s = s.replace(/\s+/g, ' ').trim();
+    synCable = /\b(?:polea|cable|cuerda|pulley)\b/.test(s);
     SYN.forEach(function (r) { s = s.replace(r[0], r[1]); });
-    if (/\binclinad[oa]\b/.test(s) && !/\b(?:mancuerna|barra)\b/.test(s)) s += ' barra';
+    if (/\binclinad[oa]\b/.test(s) && !/\b(?:mancuerna|barra|smith|maquina|polea)\b/.test(s)) s += ' barra';
+    // Jalon: siempre "jalon pecho polea" (salvo tras nuca), para que "Jalón", "Jalón al pecho" y "pulldown" emparejen igual.
+    if (/\bjalon(?:es)?\b/.test(s)) { if (!/\bpolea\b/.test(s)) s += ' polea'; if (!/\b(?:pecho|nuca)\b/.test(s)) s += ' pecho'; }
     var seen = {}, out = [];
     s.split(' ').forEach(function (t) {
       if (!t || STOP[t]) return;
@@ -608,10 +655,15 @@ var RF = (function () {
   }
   // Devuelve { id, name, score } del mejor candidato (score 0-1; >= 0.5 se considera coincidencia).
   function matchExercise(name, list) {
-    var qt = nameTokens(name), best = { id: null, name: '', score: 0 };
+    var qt = nameTokens(name), best = { id: null, name: '', score: 0 }, bestRaw = 0;
+    var qe = qt.filter(function (t) { return EQUIP[t]; });
     (list || all()).forEach(function (ex) {
-      var s = similarity(qt, nameTokens(ex.name));
-      if (s > best.score + 1e-9) best = { id: ex.id, name: ex.name, score: s };
+      var ct = nameTokens(ex.name), s = similarity(qt, ct);
+      if (s > 0 && qe.length) { // con varios candidatos parecidos, favorece el que comparte equipo (polea/máquina/smith/mancuerna/barra)
+        var ce = ct.filter(function (t) { return EQUIP[t]; });
+        if (ce.length) s += ce.some(function (t) { return qe.indexOf(t) >= 0; }) ? 0.05 : -0.05;
+      }
+      if (s > bestRaw + 1e-9) { bestRaw = s; best = { id: ex.id, name: ex.name, score: Math.min(1, s) }; }
     });
     return best;
   }
@@ -619,13 +671,20 @@ var RF = (function () {
     if (!o || typeof o !== 'object') return null;
     var name = o.ejercicio || o.nombre || o.name || o.exercise;
     if (typeof name !== 'string' || !name.trim()) return null;
+    var side = false;
+    ['por_lado', 'porLado', 'per_side', 'perSide'].forEach(function (k) {
+      var v = o[k];
+      if (v === true || (typeof v === 'string' && /^(true|si|sí|yes|1)$/i.test(v.trim())) || v === 1) side = true;
+    });
+    var notasRaw = o.notas != null ? o.notas : o.notes;
+    if (typeof notasRaw === 'string' && /por lado/.test(normTxt(notasRaw))) side = true;
     var se = cleanNum(o.series != null ? o.series : o.sets), pe = cleanNum(o.peso != null ? o.peso : (o.weight != null ? o.weight : o.kg)), rp = cleanNum(o.rpe);
     return {
       raw: name.trim().slice(0, 80),
       series: se >= 1 && se <= 20 ? Math.round(se) : 3,
       reps: cleanReps(o.reps != null ? o.reps : o.repeticiones),
       peso: pe > 0 && pe < 1000 ? pe : null,
-      rpe: rp >= 1 && rp <= 10 ? rp : null,
+      rpe: rp >= 1 && rp <= 10 ? rp : null, side: side,
       notas: typeof (o.notas != null ? o.notas : o.notes) === 'string' ? String(o.notas != null ? o.notas : o.notes).trim().slice(0, 300) : ''
     };
   }
@@ -727,7 +786,8 @@ var RF = (function () {
       '{"rutinas":[{"nombre":"Día 1 - Empuje","ejercicios":[{"ejercicio":"Press banca","series":4,"reps":"6-8","peso":80,"rpe":8,"notas":"Pausa de 1 s en el pecho"}]}]}\n\n' +
       'Reglas:\n- "ejercicio" debe ser EXACTAMENTE uno de estos nombres del catálogo: ' + names + '.\n' +
       '- "series" es un número; "reps" es un número (8) o un rango escrito como texto ("6-8").\n' +
-      '- "peso" (en kg; en mancuernas es por mancuerna), "rpe" (1-10) y "notas" son opcionales: omítelos si no aplican.\n' +
+      '- "peso" (en kg; en mancuernas es por mancuerna), "rpe" (1-10) y "notas" son opcionales: omítelos si no aplican. "peso" puede omitirse si no lo sabes (lo rellenaré yo).\n' +
+      '- "por_lado": true es opcional: ponlo en las máquinas que se cargan por lado (discos o selector a cada lado, p. ej. press de pecho en máquina o remo unilateral en máquina). Entonces "peso" es el peso de UN lado (por ejemplo 20 = 20 kg por lado). Omítelo en el resto.\n' +
       '- Una entrada de "rutinas" por cada día de entrenamiento.\n- Si necesitas un ejercicio que no está en el catálogo, usa su nombre habitual y lo crearé como personalizado.';
   }
 
@@ -812,7 +872,7 @@ var RF = (function () {
     if (!i || !RF.byId[i.ex]) return null;
     var se = num(i.series), w = num(i.w), rp = num(i.rpe);
     return { ex: i.ex, series: se >= 1 && se <= 20 ? Math.round(se) : 3, reps: RF.cleanReps(i.reps), w: w > 0 && w < 1000 ? w : null,
-      rpe: rp >= 1 && rp <= 10 ? rp : null, notes: i.notes ? String(i.notes).slice(0, 300) : '' };
+      rpe: rp >= 1 && rp <= 10 ? rp : null, notes: i.notes ? String(i.notes).slice(0, 300) : '', side: i.side === true || i.side === 'true' };
   }
   function normalize(o) {
     var st = defaultState();
@@ -826,7 +886,7 @@ var RF = (function () {
       if (!s || !validDate(s.date)) return;
       var bw = num(s.bw) >= 20 && num(s.bw) <= 400 ? num(s.bw) : (st.profile ? st.profile.weight : null); // migracion: sin bw -> el del perfil
       var exs = (Array.isArray(s.exercises) ? s.exercises : []).filter(function (e) { return e && RF.byId[e.ex]; })
-        .map(function (e) { return { ex: e.ex, sets: sanitizeSets(RF.byId[e.ex], e.sets, bw) }; })
+        .map(function (e) { return { ex: e.ex, sets: sanitizeSets(RF.byId[e.ex], e.sets, bw), side: e.side === true && !RF.byId[e.ex].bw }; })
         .filter(function (e) { return e.sets.length; });
       if (exs.length) st.sessions.push({ id: String(s.id || uid()), date: s.date, routine: s.routine ? String(s.routine).slice(0, 60) : '', bw: bw, exercises: exs });
     });
@@ -845,7 +905,7 @@ var RF = (function () {
         editId: d.editId && st.sessions.some(function (s) { return s.id === d.editId; }) ? String(d.editId) : '',
         items: d.items.filter(function (i) { return i && RF.byId[i.ex]; }).map(function (i) {
           return {
-            ex: i.ex, notes: i.notes ? String(i.notes).slice(0, 300) : '', rpe: i.rpe ? String(i.rpe).slice(0, 4) : '', showRpe: !!i.showRpe,
+            ex: i.ex, notes: i.notes ? String(i.notes).slice(0, 300) : '', rpe: i.rpe ? String(i.rpe).slice(0, 4) : '', showRpe: !!i.showRpe, side: i.side === true,
             sets: (Array.isArray(i.sets) ? i.sets : []).map(function (s) {
               var w = String(s.w == null ? '' : s.w), r = String(s.r == null ? '' : s.r);
               return { w: w, r: r, rpe: String(s.rpe == null ? '' : s.rpe), done: legacy ? r !== '' : !!s.done, pw: String(s.pw == null ? '' : s.pw), pr: String(s.pr == null ? '' : s.pr) };
@@ -1001,7 +1061,7 @@ var RF = (function () {
     if (!list.length) return '<div class="empty">Sin resultados</div>';
     return list.map(function (e) {
       var main = Object.keys(e.m).filter(function (k) { return e.m[k] >= 0.5; }).map(function (k) { return MUSCLE_NAME[k]; }).join(', ');
-      return '<div class="item" data-act="pick" data-id="' + esc(e.id) + '"><div class="sp"><div class="nm">' + esc(e.name) + '</div><div class="mut">' + esc(e.equip) + ' · ' + esc(main) + '</div></div><span class="mut">+</span></div>';
+      return '<div class="item" data-act="pick" data-id="' + esc(e.id) + '"><div class="sp"><div class="nm">' + esc(e.name) + '</div><div class="mut">' + esc(e.equip) + ' · ' + esc(main) + '</div>' + (e.est ? '<div class="mut" style="font-size:12px">rango estimado · varía según la máquina</div>' : '') + '</div><span class="mut">+</span></div>';
     }).join('');
   }
   function openPicker(cb) {
@@ -1015,7 +1075,7 @@ var RF = (function () {
     var ex = RF.byId[id]; if (!ex) return;
     var c = computed(), st = c.ex[id], p = state.profile;
     var h = '<div class="row"><h3 class="sp">' + esc(ex.name) + '</h3><button class="x" data-act="close" aria-label="Cerrar">✕</button></div>';
-    h += '<div class="mut" style="margin-bottom:8px">' + esc(ex.equip) + (ex.custom ? ' · personalizado' + (ex.like ? ' (similar a ' + esc(RF.byId[ex.like].name) + ')' : '') : '') + '</div><div>' +
+    h += '<div class="mut" style="margin-bottom:8px">' + esc(ex.equip) + (ex.est ? ' · rango estimado · varía según la máquina' : '') + (ex.custom ? ' · personalizado' + (ex.like ? ' (similar a ' + esc(RF.byId[ex.like].name) + ')' : '') : '') + '</div><div>' +
       Object.keys(ex.m).sort(function (a, b) { return ex.m[b] - ex.m[a]; }).map(function (k) { return '<span class="pill">' + esc(MUSCLE_NAME[k]) + ' ' + Math.round(ex.m[k] * 100) + '%</span>'; }).join('') + '</div>';
     if (st && st.score !== null) {
       var ri = RF.rankInfo(st.score);
@@ -1033,7 +1093,7 @@ var RF = (function () {
     if (std) {
       h += '<h2>Estándares (con tu peso)</h2><div class="card"><table class="std">' + std.map(function (r, i) {
         return '<tr><td>' + names[i] + '</td><td class="mut">' + r.toFixed(2).replace('.', ',') + '×</td><td style="text-align:right;font-weight:700">' + fk(r * (p ? p.weight : 70)) + ' kg</td></tr>';
-      }).join('') + '</table><p class="mut" style="margin:8px 0 0">1RM estimado (Epley, máx. 12 reps)' + (ex.bw ? ' = (peso corporal × ' + ex.bw + ' + lastre) × (1 + reps/30)' : (ex.equip === 'Mancuerna' ? '; el peso es por mancuerna' : '')) + '.</p></div>';
+      }).join('') + '</table><p class="mut" style="margin:8px 0 0">1RM estimado (Epley, máx. 12 reps)' + (ex.bw ? ' = (peso corporal × ' + ex.bw + ' + lastre) × (1 + reps/30)' : (ex.equip === 'Mancuerna' ? '; el peso es por mancuerna' : '')) + '.' + (ex.est ? ' Estándares aproximados: rango estimado · varía según la máquina.' : '') + '</p></div>';
     }
     sheet(h);
   }
@@ -1048,6 +1108,8 @@ var RF = (function () {
       '<h4>Los 7 rangos</h4><p>' + RF.RANKS.map(function (r) { return '<span class="pill" style="color:' + r.color + '">' + esc(r.name) + '</span>'; }).join('') + '</p><p>Cada rango tiene 3 subniveles (III, II, I), en total 21 escalones de unos 4,8 puntos.</p>' +
       '<h4>Rango de un músculo</h4><p>Solo cuentan los ejercicios que lo trabajan de forma principal (aporte de 50% o más). Con aporte de 75% o más vale la puntuación completa del ejercicio; entre 50% y 74% vale el 90%. El músculo toma la <b>mejor</b> de esas puntuaciones. Si solo lo trabajas como apoyo (por ejemplo, hombros con press banca), queda sin rango.</p>' +
       '<h4>Rango general</h4><p>Es la suma de las puntuaciones de los 12 músculos dividida entre 12. Un músculo sin rango cuenta como 0, así que para subir tu rango general tienes que entrenar todos los músculos.</p>' +
+      '<h4>Rango estimado en máquinas y poleas</h4><p>Cada máquina carga distinto (palancas, poleas, selectores), así que sus estándares son aproximados: el rango de estos ejercicios es <b>estimado</b> y varía según la máquina. Se marcan con "rango estimado · varía según la máquina".</p>' +
+      '<h4>kg por lado</h4><p>En máquinas cargadas por lado, activa "kg por lado" en el ejercicio y anota el peso de un solo lado: el 1RM y el volumen usan el doble (20 kg/lado = 40 kg).</p>' +
       '<h4>Peso corporal de cada sesión</h4><p>Cada sesión guarda el peso corporal que tenías en el perfil al guardarla y los cálculos de esa sesión usan ese peso.</p></div>' +
       '<div class="btns"><button class="btn pri" data-act="close">Entendido</button></div>';
     sheet(h);
@@ -1072,7 +1134,7 @@ var RF = (function () {
       h += m.items.map(function (i) {
         var r2 = i.score === null ? null : RF.rankInfo(i.score);
         var cnt = i.c >= 0.5 ? '' : ' · no cuenta (menos de 50%)';
-        return '<div class="item" data-act="exercise" data-id="' + esc(i.ex.id) + '"><div class="sp"><div class="nm">' + esc(i.ex.name) + '</div><div class="mut">Aporte ' + Math.round(i.c * 100) + '% · ' + (r2 ? esc(r2.label) : 'sin estándares') + esc(cnt) + '</div></div><div class="sc" style="color:' + (r2 ? r2.color : 'var(--mut)') + '">' + (r2 ? Math.round(i.score) : '–') + '</div></div>';
+        return '<div class="item" data-act="exercise" data-id="' + esc(i.ex.id) + '"><div class="sp"><div class="nm">' + esc(i.ex.name) + '</div><div class="mut">Aporte ' + Math.round(i.c * 100) + '% · ' + (r2 ? esc(r2.label) : 'sin estándares') + (i.ex.est ? ' · rango estimado · varía según la máquina' : '') + esc(cnt) + '</div></div><div class="sc" style="color:' + (r2 ? r2.color : 'var(--mut)') + '">' + (r2 ? Math.round(i.score) : '–') + '</div></div>';
       }).join('');
     }
     if (!ri) {
@@ -1112,7 +1174,7 @@ var RF = (function () {
     if (exs.length) {
       h += '<h2>Mis ejercicios</h2><div class="card">' + exs.map(function (e) {
         var r2 = e.score === null ? null : RF.rankInfo(e.score), ex = RF.byId[e.id];
-        return '<div class="item" data-act="exercise" data-id="' + esc(e.id) + '">' + emblem(r2 ? r2.rank : null, 32) + '<div class="sp"><div class="nm">' + esc(ex.name) + '</div><div class="mut">' + (r2 ? esc(r2.label) : 'Sin estándares') + ' · 1RM ' + fk(e.best) + ' kg</div></div><div class="sc" style="color:' + (r2 ? r2.color : 'var(--mut)') + '">' + (r2 ? Math.round(e.score) : '–') + '</div></div>';
+        return '<div class="item" data-act="exercise" data-id="' + esc(e.id) + '">' + emblem(r2 ? r2.rank : null, 32) + '<div class="sp"><div class="nm">' + esc(ex.name) + '</div><div class="mut">' + (r2 ? esc(r2.label) : 'Sin estándares') + ' · 1RM ' + fk(e.best) + ' kg' + (ex.est ? ' · rango estimado · varía según la máquina' : '') + '</div></div><div class="sc" style="color:' + (r2 ? r2.color : 'var(--mut)') + '">' + (r2 ? Math.round(e.score) : '–') + '</div></div>';
       }).join('') + '</div>';
     }
     return h;
@@ -1121,7 +1183,7 @@ var RF = (function () {
   /* ---------- vista: Entrenar ---------- */
   function lastSets(exId) {
     var latest = null;
-    state.sessions.forEach(function (s) { s.exercises.forEach(function (e) { if (e.ex === exId && (!latest || s.date >= latest.date)) latest = { date: s.date, sets: e.sets }; }); });
+    state.sessions.forEach(function (s) { s.exercises.forEach(function (e) { if (e.ex === exId && (!latest || s.date >= latest.date)) latest = { date: s.date, sets: e.sets, side: !!e.side }; }); });
     return latest;
   }
   // Las series nuevas NO traen valores reales: lo anterior o planificado va como placeholder (pw/pr).
@@ -1134,7 +1196,9 @@ var RF = (function () {
         pw: plan && plan.w != null ? String(plan.w) : (ls && ls.w ? String(ls.w) : ''),
         pr: plan && plan.reps ? plan.reps : (ls ? String(ls.r) : '') });
     }
-    return { ex: exId, notes: plan ? plan.notes : '', rpe: plan && plan.rpe ? String(plan.rpe) : '', showRpe: !!(plan && plan.rpe), sets: sets };
+    // kg por lado: lo marca la rutina o, si no, se recuerda lo usado en la última sesión de ese ejercicio
+    var side = !RF.byId[exId].bw && !!((plan && plan.side) || (last && last.side));
+    return { ex: exId, notes: plan ? plan.notes : '', rpe: plan && plan.rpe ? String(plan.rpe) : '', showRpe: !!(plan && plan.rpe), side: side, sets: sets };
   }
   function ensureDraft() { if (!state.draft) state.draft = { date: today(), routine: '', editId: '', items: [] }; return state.draft; }
   function draftIntact(d) {
@@ -1148,7 +1212,7 @@ var RF = (function () {
   function setEstimate(item, set) {
     var ex = RF.byId[item.ex], r = num(set.r), w = num(set.w);
     if (!(r > 0)) return '';
-    var v = RF.setE1RM(ex, { w: isNaN(w) ? 0 : w, r: r }, state.profile.weight);
+    var v = RF.setE1RM(ex, { w: isNaN(w) ? 0 : w, r: r }, state.profile.weight, item.side);
     return v > 0 ? fk(v) : '';
   }
   function viewTrain() {
@@ -1166,20 +1230,22 @@ var RF = (function () {
     d.items.forEach(function (it, i) {
       var ex = RF.byId[it.ex], last = lastSets(it.ex);
       h += '<div class="card"><div class="row"><div class="sp"><h3 data-act="exercise" data-id="' + esc(it.ex) + '" style="cursor:pointer">' + esc(ex.name) + '</h3>' +
-        '<div class="mut">' + esc(ex.equip) + (ex.equip === 'Mancuerna' ? ' (kg por mancuerna)' : '') + (last ? ' · Último: ' + last.sets.map(function (s) { return (ex.bw && !s.w ? 'PC' : fk(s.w)) + '×' + s.r; }).slice(0, 4).join(', ') : '') + '</div></div>' +
+        '<div class="mut">' + esc(ex.equip) + (ex.equip === 'Mancuerna' ? ' (kg por mancuerna)' : '') + (it.side ? ' (kg por lado)' : '') + (last ? ' · Último: ' + last.sets.map(function (s) { return (ex.bw && !s.w ? 'PC' : fk(s.w) + (last.side && !ex.bw ? ' kg/lado' : '')) + '×' + s.r; }).slice(0, 4).join(', ') : '') + '</div>' +
+        (ex.est ? '<div class="mut" style="font-size:12px">rango estimado · varía según la máquina</div>' : '') + '</div>' +
         '<button class="x" data-act="del-item" data-i="' + i + '" aria-label="Quitar ejercicio">✕</button></div>';
       if (it.notes) h += '<div class="plan-note">Nota: ' + esc(it.notes) + '</div>';
-      h += '<div class="setrow hd"><span></span><span>' + (ex.bw ? 'Lastre kg' : 'Peso kg') + '</span><span>Reps</span><span style="text-align:right">1RM</span><span style="text-align:center">Hecha</span><span></span></div>';
+      h += '<div class="setrow hd"><span></span><span>' + (ex.bw ? 'Lastre kg' : (it.side ? 'kg/lado' : 'Peso kg')) + '</span><span>Reps</span><span style="text-align:right">1RM</span><span style="text-align:center">Hecha</span><span></span></div>';
       it.sets.forEach(function (s, j) {
         h += '<div class="setrow' + (s.done ? ' done' : '') + '"><span class="n">' + (j + 1) + '</span>' +
-          '<input inputmode="decimal" data-f="w" data-i="' + i + '" data-s="' + j + '" value="' + esc(s.w) + '" placeholder="' + esc(s.pw || (ex.bw ? '0' : 'kg')) + '" aria-label="Peso">' +
+          '<input inputmode="decimal" data-f="w" data-i="' + i + '" data-s="' + j + '" value="' + esc(s.w) + '" placeholder="' + esc(s.pw || (ex.bw ? '0' : '')) + '" aria-label="Peso">' +
           '<input inputmode="numeric" data-f="r" data-i="' + i + '" data-s="' + j + '" value="' + esc(s.r) + '" placeholder="' + esc(s.pr || 'reps') + '" aria-label="Repeticiones">' +
           '<span class="e" id="e' + i + '_' + j + '">' + esc(setEstimate(it, s)) + '</span>' +
           '<button class="ck' + (s.done ? ' on' : '') + '" data-act="set-done" data-i="' + i + '" data-s="' + j + '" aria-label="Marcar serie hecha" aria-pressed="' + (s.done ? 'true' : 'false') + '">✓</button>' +
           '<button class="x" data-act="del-set" data-i="' + i + '" data-s="' + j + '" aria-label="Quitar serie">−</button></div>';
         if (it.showRpe) h += '<div class="rperow"><span class="mut">RPE (esfuerzo 1-10)</span><input inputmode="decimal" data-f="rpe" data-i="' + i + '" data-s="' + j + '" value="' + esc(s.rpe) + '" placeholder="' + esc(it.rpe || '1-10') + '" aria-label="RPE"></div>';
       });
-      h += '<div class="btns two" style="margin:6px 0 0"><button class="btn sm" style="width:100%" data-act="add-set" data-i="' + i + '">+ Serie</button><button class="btn sm' + (it.showRpe ? ' pri' : '') + '" style="width:100%" data-act="toggle-rpe" data-i="' + i + '">RPE</button></div></div>';
+      h += '<div class="btns" style="margin:6px 0 0;grid-template-columns:' + (ex.bw ? '1fr 1fr' : '1fr 1fr 1fr') + '"><button class="btn sm" style="width:100%" data-act="add-set" data-i="' + i + '">+ Serie</button><button class="btn sm' + (it.showRpe ? ' pri' : '') + '" style="width:100%" data-act="toggle-rpe" data-i="' + i + '">RPE</button>' +
+        (ex.bw ? '' : '<button class="btn sm' + (it.side ? ' pri' : '') + '" style="width:100%" data-act="toggle-side" data-i="' + i + '" aria-pressed="' + (it.side ? 'true' : 'false') + '">kg por lado</button>') + '</div></div>';
     });
     h += '<div class="btns"><button class="btn" data-act="add-ex">+ Añadir ejercicio</button>';
     if (d.items.length) {
@@ -1189,8 +1255,8 @@ var RF = (function () {
     if (!edit) h += '<button class="btn" data-act="export-day" data-date="' + today() + '">Exportar hoy (entrenador IA)<span class="sub">Genera un resumen para pegar en ChatGPT, Claude u otro entrenador IA</span></button>';
     return h + '</div>';
   }
-  function setLabel(ex, w, r) {
-    return (ex.bw ? (w ? 'lastre ' + fk(w) + ' kg' : 'peso corporal') : fk(w) + ' kg') + ' × ' + r;
+  function setLabel(ex, w, r, side) {
+    return (ex.bw ? (w ? 'lastre ' + fk(w) + ' kg' : 'peso corporal') : fk(w) + (side ? ' kg/lado' : ' kg')) + ' × ' + r;
   }
   function saveSession() {
     var d = state.draft; if (!d) return;
@@ -1206,17 +1272,17 @@ var RF = (function () {
         if (rp >= 1 && rp <= 10) o.rpe = rp;
         sets.push(o);
       });
-      if (sets.length) exercises.push({ ex: it.ex, sets: sets });
+      if (sets.length) exercises.push({ ex: it.ex, sets: sets, side: !!it.side && !ex.bw });
     });
     if (bad) { toast('Revisa las series de ' + bad + ': peso y reps válidos (máx. 100 reps)'); return; }
     if (!exercises.length) { toast('Marca con ✓ las series que has hecho'); return; }
     var warn = null;
     exercises.forEach(function (e) {
-      var j = RF.checkJump(state.sessions, e.ex, e.sets, p.weight, d.editId);
+      var j = RF.checkJump(state.sessions, e.ex, e.sets, p.weight, d.editId, e.side);
       if (j && (!warn || j.e > warn.e)) warn = j;
     });
     if (warn) {
-      confirmBox(setLabel(warn.ex, warn.set.w, warn.set.r) + ' en ' + warn.ex.name + ' supera en más de 1,5 veces tu mejor marca anterior (1RM estimado ' + fk(warn.e) + ' kg frente a ' + fk(warn.prev) + ' kg). ¿Es correcto?', 'Guardar igual', function () { commitSession(d, exercises); });
+      confirmBox(setLabel(warn.ex, warn.set.w, warn.set.r, warn.side) + ' en ' + warn.ex.name + ' supera en más de 1,5 veces tu mejor marca anterior (1RM estimado ' + fk(warn.e) + ' kg frente a ' + fk(warn.prev) + ' kg). ¿Es correcto?', 'Guardar igual', function () { commitSession(d, exercises); });
       return;
     }
     commitSession(d, exercises);
@@ -1238,7 +1304,7 @@ var RF = (function () {
     var s = state.sessions.filter(function (x) { return x.id === id; })[0]; if (!s) return;
     function go() {
       state.draft = { date: s.date, routine: s.routine || '', editId: s.id, items: s.exercises.map(function (e) {
-        return { ex: e.ex, notes: '', rpe: '', showRpe: e.sets.some(function (x) { return x.rpe; }), sets: e.sets.map(function (x) {
+        return { ex: e.ex, notes: '', rpe: '', showRpe: e.sets.some(function (x) { return x.rpe; }), side: !!e.side, sets: e.sets.map(function (x) {
           return { w: String(x.w), r: String(x.r), rpe: x.rpe ? String(x.rpe) : '', done: true, pw: '', pr: '' };
         }) };
       }) };
@@ -1302,7 +1368,8 @@ var RF = (function () {
   /* ---------- vista: Rutinas ---------- */
   function planText(it) {
     var t = it.series + '×' + (it.reps || '?');
-    if (it.w != null) t += ' · ' + fk(it.w) + ' kg';
+    if (it.w != null) t += ' · ' + fk(it.w) + (it.side ? ' kg/lado' : ' kg');
+    else if (it.side) t += ' · kg por lado';
     if (it.rpe) t += ' · RPE ' + fk(it.rpe);
     return t;
   }
@@ -1324,9 +1391,10 @@ var RF = (function () {
       return '<div class="card"><div class="row"><div class="sp nm">' + esc(RF.byId[it.ex].name) + '</div>' +
         '<button class="x" data-act="r-up" data-i="' + i + '" aria-label="Subir">↑</button><button class="x" data-act="r-down" data-i="' + i + '" aria-label="Bajar">↓</button><button class="x" data-act="r-rem" data-i="' + i + '" aria-label="Quitar">✕</button></div>' +
         '<div class="plan3"><label class="fld"><span>Series</span><input inputmode="numeric" data-rf="series" data-i="' + i + '" value="' + esc(it.series) + '"></label>' +
-        '<label class="fld"><span>Reps (8 o 6-8)</span><input data-rf="reps" data-i="' + i + '" value="' + esc(it.reps) + '"></label>' +
-        '<label class="fld"><span>Peso kg</span><input inputmode="decimal" data-rf="w" data-i="' + i + '" value="' + esc(it.w) + '" placeholder="opc."></label></div>' +
-        '<label class="fld"><span>Notas (opcional)</span><input type="text" maxlength="300" data-rf="notes" data-i="' + i + '" value="' + esc(it.notes) + '"></label></div>';
+        '<label class="fld"><span>Reps (8 o 6-8)</span><input data-rf="reps" data-i="' + i + '" value="' + esc(it.reps == null ? '' : it.reps) + '"></label>' +
+        '<label class="fld"><span>' + (it.side ? 'kg por lado' : 'Peso kg') + '</span><input inputmode="decimal" data-rf="w" data-i="' + i + '" value="' + esc(it.w == null ? '' : it.w) + '" placeholder="opc."></label></div>' +
+        (RF.byId[it.ex].bw ? '' : '<label class="chk"><input type="checkbox" data-rf="side" data-i="' + i + '"' + (it.side ? ' checked' : '') + '> kg por lado (máquina cargada por lado)</label>') +
+        '<label class="fld"><span>Notas (opcional)</span><input type="text" maxlength="300" data-rf="notes" data-i="' + i + '" value="' + esc(it.notes == null ? '' : it.notes) + '"></label></div>';
     }).join('') : '<div class="card"><div class="empty">Sin ejercicios todavía</div></div>';
     return h + '<div class="btns"><button class="btn" data-act="r-add">+ Añadir ejercicio</button><button class="btn ok" data-act="routine-save">Guardar rutina</button><button class="btn" data-act="routine-cancel">Cancelar</button></div>';
   }
@@ -1361,11 +1429,14 @@ var RF = (function () {
     ui.imp = { routines: parsed.routines.map(function (r) {
       var conflict = state.routines.some(function (x) { return norm(x.name) === norm(r.nombre); });
       return { name: r.nombre, conflict: conflict, mode: conflict ? 'copy' : '', exs: r.ejercicios.map(function (e) {
-        return { raw: e.raw, series: e.series, reps: e.reps, peso: e.peso, rpe: e.rpe, notas: e.notas, score: e.match.score, sugg: e.match.name,
+        return { raw: e.raw, series: e.series, reps: e.reps, peso: e.peso, rpe: e.rpe, notas: e.notas, side: !!e.side, score: e.match.score, sugg: e.match.name,
           sel: e.match.score >= 0.5 ? e.match.id : '', cname: e.raw, cmus: 'pecho', ctype: 'load', clike: '' };
       }) };
     }), via: parsed.via };
     renderReview();
+  }
+  function impPlan(e) {
+    return e.series + '×' + (e.reps || '?') + (e.peso != null ? ' · ' + fk(e.peso) + (e.side ? ' kg/lado' : ' kg') : (e.side ? ' · kg por lado' : '')) + (e.rpe ? ' · RPE ' + fk(e.rpe) : '') + (e.notas ? ' · ' + e.notas : '');
   }
   function renderReview() {
     var imp = ui.imp;
@@ -1375,10 +1446,10 @@ var RF = (function () {
       h += '<div class="card"><label class="fld" style="margin-top:0"><span>Nombre de la rutina</span><input type="text" maxlength="60" data-imp="rname" data-r="' + ri + '" value="' + esc(r.name) + '"></label>';
       if (r.conflict) h += '<label class="fld"><span>Ya existe una rutina con ese nombre</span><select data-imp="rmode" data-r="' + ri + '"><option value="copy"' + (r.mode === 'copy' ? ' selected' : '') + '>Crear una copia</option><option value="replace"' + (r.mode === 'replace' ? ' selected' : '') + '>Reemplazar la existente</option></select></label>';
       r.exs.forEach(function (e, ei) {
-        var plan = e.series + '×' + (e.reps || '?') + (e.peso != null ? ' · ' + fk(e.peso) + ' kg' : '') + (e.rpe ? ' · RPE ' + fk(e.rpe) : '');
-        h += '<div class="impex" id="ie_' + ri + '_' + ei + '"><div class="nm">' + esc(e.raw) + '</div><div class="mut">' + esc(plan) + (e.notas ? ' · ' + esc(e.notas) : '') + '</div>' +
+        h += '<div class="impex" id="ie_' + ri + '_' + ei + '"><div class="nm">' + esc(e.raw) + '</div><div class="mut">' + esc(impPlan(e)) + '</div>' +
           (e.sel === '' && e.sugg && e.score >= 0.34 ? '<div class="mut">¿Quizá ' + esc(e.sugg) + '?</div>' : '') +
           '<select data-imp="sel" data-r="' + ri + '" data-e="' + ei + '" aria-label="Ejercicio del catálogo">' + impOptions(e.sel) + '</select>' +
+          '<label class="chk"><input type="checkbox" data-imp="side" data-r="' + ri + '" data-e="' + ei + '"' + (e.side ? ' checked' : '') + '> kg por lado</label>' +
           '<div class="cform' + (e.sel === '__new' ? '' : ' hidden') + '" id="cf_' + ri + '_' + ei + '">' +
           '<label class="fld"><span>Nombre del ejercicio</span><input type="text" maxlength="60" data-imp="cname" data-r="' + ri + '" data-e="' + ei + '" value="' + esc(e.cname) + '"></label>' +
           '<label class="fld"><span>Músculo primario</span><select data-imp="cmus" data-r="' + ri + '" data-e="' + ei + '">' + RF.MUSCLES.map(function (m) { return '<option value="' + m.id + '"' + (e.cmus === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select></label>' +
@@ -1403,7 +1474,8 @@ var RF = (function () {
         e.sel = t.value;
         var f = $('#cf_' + d.r + '_' + d.e); if (f) f.classList.toggle('hidden', t.value !== '__new');
         var b = $('#ie_' + d.r + '_' + d.e); if (b) b.classList.remove('bad');
-      } else if (d.imp === 'cname') e.cname = t.value;
+      } else if (d.imp === 'side') { e.side = !!t.checked; var pl = $('#ie_' + d.r + '_' + d.e + ' .mut'); if (pl) pl.textContent = impPlan(e); }
+      else if (d.imp === 'cname') e.cname = t.value;
       else if (d.imp === 'cmus') e.cmus = t.value;
       else if (d.imp === 'ctype') e.ctype = t.value;
       else if (d.imp === 'clike') e.clike = t.value;
@@ -1437,7 +1509,7 @@ var RF = (function () {
     var added = 0;
     resolved.forEach(function (x) {
       var items = x.items.map(function (i) {
-        return normPlan({ ex: i.id, series: i.e.series, reps: i.e.reps, w: i.e.peso, rpe: i.e.rpe, notes: i.e.notas });
+        return normPlan({ ex: i.id, series: i.e.series, reps: i.e.reps, w: i.e.peso, rpe: i.e.rpe, notes: i.e.notas, side: i.e.side });
       }).filter(Boolean);
       if (!items.length) return;
       var name = (x.r.name || 'Rutina importada').trim().slice(0, 60) || 'Rutina importada';
@@ -1470,7 +1542,7 @@ var RF = (function () {
         s.exercises.map(function (e) {
           var ex = RF.byId[e.ex];
           return '<div style="margin-top:8px"><div class="nm" data-act="exercise" data-id="' + esc(e.ex) + '" style="cursor:pointer">' + esc(ex.name) + '</div><div class="mut">' +
-            e.sets.map(function (x) { return (ex.bw && !x.w ? 'PC' : fk(x.w) + (ex.bw ? ' lastre' : '')) + '×' + x.r + (x.rpe ? ' @' + fk(x.rpe) : ''); }).join(' · ') + '</div></div>';
+            e.sets.map(function (x) { return (ex.bw && !x.w ? 'PC' : fk(x.w) + (ex.bw ? ' lastre' : (e.side ? ' kg/lado' : ''))) + '×' + x.r + (x.rpe ? ' @' + fk(x.rpe) : ''); }).join(' · ') + '</div></div>';
         }).join('') + '</div>';
     }).join('');
   }
@@ -1610,6 +1682,7 @@ var RF = (function () {
       case 'del-set': state.draft.items[i].sets.splice(j, 1); save(); render(); break;
       case 'del-item': state.draft.items.splice(i, 1); save(); render(); break;
       case 'toggle-rpe': state.draft.items[i].showRpe = !state.draft.items[i].showRpe; save(); render(); break;
+      case 'toggle-side': state.draft.items[i].side = !state.draft.items[i].side; save(); render(); break;
       case 'set-done':
         var di = state.draft.items[i], ds = di.sets[j], dex = RF.byId[di.ex];
         if (ds.done) { ds.done = false; }
@@ -1626,10 +1699,10 @@ var RF = (function () {
       case 'save-session': saveSession(); break;
       case 'routine-new': ui.rEdit = { id: null, name: '', items: [] }; render(); break;
       case 'routine-edit': var r = state.routines.filter(function (x) { return x.id === id; })[0];
-        if (r) { ui.rEdit = { id: r.id, name: r.name, items: r.items.map(function (q) { return { ex: q.ex, series: String(q.series), reps: q.reps, w: q.w == null ? '' : String(q.w), rpe: q.rpe, notes: q.notes }; }) }; render(); } break;
+        if (r) { ui.rEdit = { id: r.id, name: r.name, items: r.items.map(function (q) { return { ex: q.ex, series: String(q.series), reps: q.reps, w: q.w == null ? '' : String(q.w), rpe: q.rpe, notes: q.notes || '', side: !!q.side }; }) }; render(); } break;
       case 'routine-del': confirmBox('¿Borrar esta rutina?', 'Borrar', function () { state.routines = state.routines.filter(function (x) { return x.id !== id; }); save(); closeSheet(); render(); }); break;
       case 'routine-start': startRoutine(id); break;
-      case 'r-add': openPicker(function (exId) { ui.rEdit.items.push({ ex: exId, series: '3', reps: '', w: '', rpe: null, notes: '' }); closeSheet(); render(); }); break;
+      case 'r-add': openPicker(function (exId) { ui.rEdit.items.push({ ex: exId, series: '3', reps: '', w: '', rpe: null, notes: '', side: false }); closeSheet(); render(); }); break;
       case 'r-rem': ui.rEdit.items.splice(i, 1); render(); break;
       case 'r-up': if (i > 0) { var x = ui.rEdit.items; x.splice(i - 1, 0, x.splice(i, 1)[0]); render(); } break;
       case 'r-down': var y = ui.rEdit.items; if (i < y.length - 1) { y.splice(i + 1, 0, y.splice(i, 1)[0]); render(); } break;
@@ -1666,7 +1739,7 @@ var RF = (function () {
     if (t.id === 'pq') { $('#plist').innerHTML = pickerList(t.value); return; }
     if (t.id === 'rname' && ui.rEdit) { ui.rEdit.name = t.value; return; }
     if (t.id === 'tdate' && state.draft) { if (validDate(t.value)) { state.draft.date = t.value; ui.dateOk = t.value; save(); } return; }
-    if (t.dataset && t.dataset.rf && ui.rEdit) { var q = ui.rEdit.items[+t.dataset.i]; if (q) q[t.dataset.rf] = t.value; return; }
+    if (t.dataset && t.dataset.rf && ui.rEdit) { var q = ui.rEdit.items[+t.dataset.i]; if (q) { q[t.dataset.rf] = t.type === 'checkbox' ? t.checked : t.value; if (t.dataset.rf === 'side') render(); } return; }
     if (t.dataset && t.dataset.f && state.draft) {
       var i = +t.dataset.i, j = +t.dataset.s, it = state.draft.items[i];
       if (!it) return;
