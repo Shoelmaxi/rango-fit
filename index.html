@@ -88,6 +88,13 @@ input::placeholder,textarea::placeholder{color:#5d6a8f}
 .plan-note{background:#10182c;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mut);margin:6px 0}
 .plan3{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:8px;margin-top:6px}
 .plan3 .fld{margin:0}
+.plan2{display:grid;grid-template-columns:1fr 1.6fr;gap:8px;margin-top:6px}.plan2 .fld{margin:0}
+.fld input.bad{border-color:var(--danger)}
+.goalbar{background:#10182c;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px}
+.goalbar .g-cnt{color:var(--mut);font-size:13px;margin-top:2px}.goalbar .g-cnt.ok{color:var(--acc2)}
+.g-badge{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:99px;background:var(--acc2);color:#04241b;font-weight:800;font-size:12px}
+.setrow .n small{display:block;font-size:11px;line-height:1;margin-top:1px}.setrow .n small.gok{color:var(--acc2)}.setrow .n small.gno{color:#ffb84d}
+.hg{font-size:13px;margin-left:6px;white-space:nowrap}
 .warn{border-color:#6b5320;background:#2a2412}
 .big-btn{min-height:68px;font-size:17px}
 .btn .sub{display:block;font-size:12px;font-weight:500;color:var(--mut);margin-top:2px;white-space:normal}
@@ -518,17 +525,22 @@ var RF = (function () {
     if (n.w != null) p.push(r1(n.w) + (side ? ' kg/lado' : ' kg') + (n.reps ? ' × ' + n.reps : ''));
     else if (n.reps) p.push('reps ' + n.reps);
     if (n.series) p.push(n.series + ' series');
+    if (n.goal && n.goal.reps) p.push('meta ' + fmtGoal(n.goal, side));
     if (n.rest) p.push('descanso ' + n.rest + ' s');
     if (n.notes) p.push('nota: ' + n.notes);
     return p.join(' · ') || 'sin cambios numéricos';
   }
   // Bloque de instrucciones para que la IA termine su respuesta con el JSON de la proxima sesion.
   function coachInstructions(routineName, exName, exSide, exW, multi) {
+    var w = exW > 0 ? r1(exW) : 22.5;
     var tpl = '{"proxima_sesion":{"rutina":' + (routineName ? JSON.stringify(routineName) : 'null') + ',"comentario":"resumen breve para recordar (1-3 frases)","ejercicios":[{"ejercicio":' +
-      JSON.stringify(exName || 'Press de pecho en máquina') + ',"peso":' + (exW > 0 ? r1(exW) : 22.5) + ',"por_lado":' + (exSide ? 'true' : 'false') + ',"series":4,"reps":"8","descanso":"2-3 min","notas":"..."}]}}';
-    return 'Comenta libremente cómo fue la sesión (puntos fuertes y aspectos a mejorar) y sugiere qué hacer la PRÓXIMA vez que haga ESA MISMA rutina (día). ' +
+      JSON.stringify(exName || 'Press de pecho en máquina') + ',"meta":{"peso":' + w + ',"reps":[8,8,8,8]},"por_lado":' + (exSide ? 'true' : 'false') + ',"descanso":"2-3 min","notas":"técnica breve"}]}}';
+    return 'Comenta libremente cómo fue la sesión (puntos fuertes y aspectos a mejorar) y sugiere qué hacer la PRÓXIMA vez que haga ESA MISMA rutina (día).\n' +
+      'Regla de doble progresión según la META de cada ejercicio (línea "Meta: … → hecho: …" del resumen): si la meta se cumplió (✅ meta cumplida), SUBE el peso (un incremento razonable para ese tipo de máquina o ejercicio) y fija la nueva meta; si no se cumplió, MANTÉN el peso y la meta (o ajústala si se quedó demasiado lejos).\n' +
       'TERMINA tu respuesta con un único bloque ```json con exactamente este formato (valores de ejemplo: sustitúyelos por tus sugerencias; usa los nombres de ejercicio tal como aparecen en el resumen). ' +
-      '"peso", "por_lado", "series", "reps", "descanso" y "notas" son opcionales y puedes omitir los ejercicios que no cambien; el peso va en kg (por lado si "por_lado" es true, por mancuerna en mancuernas); "descanso" puede ser texto ("2-3 min") o segundos.\n' +
+      'Por cada ejercicio incluye "meta": {"peso": kg, "reps": [reps de cada serie]} (una cifra de reps por serie, p. ej. [8,8,8,8] son 4 series de 8). ' +
+      '"por_lado", "descanso" y "notas" son opcionales y puedes omitir los ejercicios que no cambien; el peso va en kg (por lado si "por_lado" es true, por mancuerna en mancuernas); "descanso" puede ser texto ("2-3 min") o segundos; ' +
+      '"notas" son consejos breves de técnica o ejecución (sin metas ni pesos).\n' +
       '```json\n' + tpl + '\n```\n' +
       (routineName ? (multi ? 'Ese día hubo varias rutinas: usa en "rutina" la que corresponda a tus sugerencias.' : 'En "rutina" va el nombre exacto de la rutina: ' + routineName + '.') : 'Esta sesión no vino de una rutina guardada: deja "rutina": null.');
   }
@@ -546,12 +558,13 @@ var RF = (function () {
     var dayBw = sessionBw(day[0], p.weight);
     var bwNow = bwOn(data.bwLog, date, dayBw), bwPast = bwOn(data.bwLog, addDays(date, -28), null);
     var bwInfo = { actual_kg: r1(bwNow || dayBw), hace_4_semanas_kg: bwPast ? r1(bwPast) : null, tendencia_kg: bwPast ? r1((bwNow || dayBw) - bwPast) : null };
-    var order = [], map = {}, routines = [];
+    var order = [], map = {}, routines = [], goals = {};
     day.forEach(function (s) {
       var sb = sessionBw(s, p.weight);
       if (s.routine && routines.indexOf(s.routine) < 0) routines.push(s.routine);
       s.exercises.forEach(function (it) {
         if (!map[it.ex]) { map[it.ex] = []; order.push(it.ex); }
+        if (it.goal && it.goal.reps && it.goal.reps.length && !goals[it.ex]) goals[it.ex] = it.goal;
         it.sets.forEach(function (st) { map[it.ex].push({ w: st.w, r: st.r, rpe: st.rpe, bw: sb, side: !!it.side && !byId[it.ex].bw }); });
       });
     });
@@ -582,8 +595,17 @@ var RF = (function () {
         rango: ri ? ri.label + (ex.est ? ' (estimado: máquina/polea)' : '') : 'Sin estándares', rango_estimado: !!(ri && ex.est), puntuacion: ri ? Math.round(st2.score) : null,
         sesiones_anteriores: hist, _ex: ex };
       if (rs[id]) eo.maquina_nueva_desde = rs[id];
+      var gl = goals[id];
+      if (gl) {
+        var gev = evalGoal(gl, map[id], !!ex.bw);
+        eo.meta = { peso: gl.w, reps: gl.reps.slice(), por_lado: anySide };
+        eo.meta_cumplida = gev.met; eo.series_cumplidas = gev.done + '/' + gev.total;
+        eo._goalLine = 'Meta: ' + fmtGoal(gl, anySide) + ' → hecho: ' + map[id].map(function (st) { return (ex.bw && !st.w ? 'PC' : r1(+st.w || 0)) + '×' + st.r; }).join(', ') +
+          ' → ' + (gev.met ? '✅ meta cumplida' : 'no cumplida (' + gev.done + '/' + gev.total + ' series)');
+      }
       return eo;
     });
+    var goalN = exs.filter(function (e) { return e.meta; }).length, goalOk = exs.filter(function (e) { return e.meta && e.meta_cumplida; }).length;
     var worked = ca.muscles.filter(function (m) {
       return order.some(function (id) { return byId[id].m[m.id] >= 0.5; });
     }).map(function (m) {
@@ -615,8 +637,8 @@ var RF = (function () {
       perfil: { sexo: p.sex === 'M' ? 'Mujer' : 'Hombre', peso_corporal_sesion_kg: r1(dayBw), peso_corporal: bwInfo, edad: p.age || null, objetivo: goal },
       notas: ['Los pesos en ejercicios con mancuernas son por mancuerna.', 'Series "kg/lado" (por_lado): el peso es por lado de la máquina; el 1RM y el volumen usan el doble.', LEGEND],
       rutina: routines.length ? routines.join(', ') : null,
-      ejercicios: exs.map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { if (k !== '_ex') o[k] = e[k]; }); return o; }),
-      resumen: { volumen_total_kg: Math.round(totalVol), musculos_trabajados: worked, cambios_de_rango: ups,
+      ejercicios: exs.map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { if (k !== '_ex' && k !== '_goalLine') o[k] = e[k]; }); return o; }),
+      resumen: { volumen_total_kg: Math.round(totalVol), metas_cumplidas: goalN ? { cumplidas: goalOk, ejercicios_con_meta: goalN } : null, musculos_trabajados: worked, cambios_de_rango: ups,
         series_efectivas_7_dias: effList, series_efectivas_nota: WEEK_NOTE,
         frecuencia: { dias_entrenados_ultimos_7: Object.keys(d7).length, dias_entrenados_ultimos_28: Object.keys(d28).length },
         rango_general: gen ? { rango: gen, puntuacion: Math.round(ca.overall.score), musculos_con_rango: ca.overall.count + '/' + ca.overall.total } : null },
@@ -639,6 +661,7 @@ var RF = (function () {
       L.push('');
       L.push('### ' + (i + 1) + '. ' + e.nombre + ' (' + e.equipo + ')');
       L.push('- Series del día' + (e.mancuerna ? ' (mancuerna, kg por mancuerna)' : '') + ': ' + e.series.map(function (s, k) { return fmtSet(ex, map[e.id][k]); }).join('; '));
+      if (e._goalLine) L.push('- ' + e._goalLine);
       L.push('- Volumen: ' + e.volumen_kg + ' kg');
       L.push('- Mejor 1RM estimado de la sesión: ' + e.mejor_1rm_kg + ' kg');
       L.push('- Vs mejor histórico anterior: ' + (e.pr === null ? 'primer registro del ejercicio' :
@@ -651,6 +674,7 @@ var RF = (function () {
     L.push('');
     L.push('## Resumen');
     L.push('- Volumen del día: ' + obj.resumen.volumen_total_kg + ' kg');
+    if (goalN) L.push('- Metas cumplidas hoy: ' + goalOk + '/' + goalN + ' ejercicios');
     L.push('- Series efectivas por músculo, últimos 7 días: ' + (effList.length ? effList.map(function (m) { return m.musculo + ' ' + String(m.series).replace('.', ','); }).join('; ') : 'ninguna') + ' (' + WEEK_NOTE + ')');
     L.push('- Frecuencia: ' + obj.resumen.frecuencia.dias_entrenados_ultimos_7 + ' días entrenados en los últimos 7; ' + obj.resumen.frecuencia.dias_entrenados_ultimos_28 + ' en los últimos 28');
     L.push('- Músculos trabajados (rango actual): ' + worked.map(function (m) { return m.musculo + ' ' + m.rango + (m.puntuacion === null ? '' : ' (' + m.puntuacion + ')'); }).join('; '));
@@ -703,6 +727,87 @@ var RF = (function () {
     if (!m) return '';
     var t = m[3] ? m[3] : m[1] + '-' + m[2];
     return t.split('-').every(function (x) { return +x >= 1 && +x <= 100; }) ? t : '';
+  }
+  /* ---------- meta (goal) por ejercicio: peso x reps por serie ---------- */
+  function repsRange(v) {
+    var s = cleanReps(v); if (!s) return null;
+    var p = s.split('-').map(Number);
+    return { lo: Math.min.apply(null, p), hi: Math.max.apply(null, p) };
+  }
+  function repsTop(v) { var r = repsRange(v); return r ? r.hi : null; }
+  // Lista de reps por serie: array, numero o texto "8-8-8-8" / "8,8,8" / "8x8x8" => [int,...] (1..100, hasta 20) o null.
+  function parseRepsList(v) {
+    var arr = null;
+    if (Array.isArray(v)) arr = v.map(function (x) { return cleanNum(x); });
+    else if (typeof v === 'number') arr = [v];
+    else if (typeof v === 'string') { var m = /^\s*\d{1,3}(?:\s*[-–—,x×\/]\s*\d{1,3}|\s+\d{1,3})*\s*$/.test(v) ? v.match(/\d{1,3}/g) : null; arr = m ? m.map(Number) : null; }
+    if (!arr || !arr.length || arr.length > 20) return null;
+    arr = arr.map(function (x) { return x == null ? NaN : Math.round(x); });
+    return arr.every(function (x) { return x >= 1 && x <= 100; }) ? arr : null;
+  }
+  // Ajusta a n elementos: recorta o rellena con el ultimo valor.
+  function fitReps(arr, n) {
+    var out = arr.slice(0, n);
+    while (out.length < n) out.push(arr[arr.length - 1]);
+    return out;
+  }
+  // Meta normalizada {w: number|null, reps: [int]|null} o null. g: objeto {peso|w, reps}, texto "8-8-8-8" o array. series: ajusta las reps a ese numero.
+  function normGoal(g, series) {
+    if (g == null || g === '') return null;
+    var w = null, reps = null;
+    if (typeof g === 'object' && !Array.isArray(g)) {
+      var n = cleanNum(g.w != null ? g.w : (g.peso != null ? g.peso : g.weight));
+      w = n > 0 && n < 1000 ? n : null;
+      reps = parseRepsList(g.reps != null ? g.reps : g.repeticiones);
+    } else reps = parseRepsList(g);
+    if (reps && series >= 1) reps = fitReps(reps, Math.min(20, Math.round(series)));
+    return w == null && !reps ? null : { w: w, reps: reps };
+  }
+  // Meta por defecto: peso planificado y tope del rango de reps repetido `series` veces.
+  function defaultGoal(it) {
+    var top = repsTop(it && it.reps); if (!top) return null;
+    var se = it.series >= 1 ? Math.round(it.series) : 3, reps = [];
+    for (var i = 0; i < se; i++) reps.push(top);
+    return { w: it.w != null && it.w > 0 ? +it.w : null, reps: reps };
+  }
+  // Meta efectiva de un item de rutina: la explicita (con el peso del item si no trae) o la de por defecto; null si no hay reps.
+  function goalOf(it) {
+    if (!it) return null;
+    var g = it.goal, d = defaultGoal(it);
+    var reps = g && g.reps && g.reps.length ? g.reps.slice() : (d ? d.reps : null);
+    if (!reps) return null;
+    var w = g && g.w != null ? g.w : (it.w != null && it.w > 0 ? +it.w : null);
+    return { w: w, reps: reps };
+  }
+  function fmtGoal(g, side, nf) {
+    if (!g || !g.reps || !g.reps.length) return '';
+    nf = nf || r1;
+    return (g.w != null ? nf(g.w) + (side ? ' kg/lado' : ' kg') + ' × ' : '') + g.reps.join('-');
+  }
+  // Evalua una meta contra las series hechas: [{w, r, done?}] en orden. Serie i cumple si esta hecha, peso >= meta.w
+  // (sin meta.w: cualquier peso > 0; en peso corporal cualquiera) y reps >= meta.reps[i]. Las series extra no cuentan.
+  function evalGoal(g, sets, isBw) {
+    if (!g || !g.reps || !g.reps.length) return null;
+    var per = g.reps.map(function (rp, i) {
+      var s = sets && sets[i]; if (!s || s.done === false) return false;
+      var w = +s.w, r = +s.r; if (isNaN(w)) w = 0;
+      if (!(r >= rp)) return false;
+      if (g.w != null) return w >= g.w - 1e-9;
+      return isBw ? true : w > 0;
+    });
+    var n = per.filter(Boolean).length;
+    return { per: per, done: n, total: per.length, met: n === per.length };
+  }
+  // "Meta: 8-8-8-8" (o "meta 8 8 8 8", "Meta: 12,12,12", "meta 10x10x10") dentro de unas notas: devuelve {notes (sin ese fragmento), reps|null}.
+  function extractGoalFromNotes(notes) {
+    var t = String(notes == null ? '' : notes);
+    var re = /\bmeta\s*:?\s*(\d{1,3}(?:\s*[-–—,x×\/]\s*\d{1,3}|\s+\d{1,3}(?!\d))*)/i, m = t.match(re);
+    if (!m) return { notes: t, reps: null };
+    var reps = parseRepsList(m[1]);
+    if (!reps) return { notes: t, reps: null };
+    var out = (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(/\s{2,}/g, ' ')
+      .replace(/([.;,])\s*(?:[.;,]\s*)+/g, '$1 ').replace(/^[\s.;,–-]+|[\s.;,–-]+$/g, '');
+    return { notes: out, reps: reps };
   }
   var synCable = false; // el nombre menciona polea/cable: el curl martillo no es de mancuernas
   var SYN = [
@@ -811,18 +916,26 @@ var RF = (function () {
     if (typeof notasRaw === 'string' && /por lado/.test(normTxt(notasRaw))) side = true;
     var se = cleanNum(o.series != null ? o.series : o.sets), pe = cleanNum(o.peso != null ? o.peso : (o.weight != null ? o.weight : o.kg)), rp = cleanNum(o.rpe);
     var notas = typeof (o.notas != null ? o.notas : o.notes) === 'string' ? String(o.notas != null ? o.notas : o.notes).trim().slice(0, 300) : '';
+    // meta: "meta" / "goal" (objeto {peso, reps}, texto "8-8-8-8" o lista) o, si no, "Meta: 8-8-8-8" escrito en las notas (se quita de ellas)
+    var mg = normGoal(o.meta != null ? o.meta : o.goal, null), gx = extractGoalFromNotes(notas);
+    if (gx.reps) { notas = gx.notes; if (!mg || !mg.reps) mg = { w: mg ? mg.w : null, reps: gx.reps }; }
     var rawRest = o.descanso != null ? o.descanso : (o.rest != null ? o.rest : (o.descanso_s != null ? o.descanso_s : o.rest_s));
     var rest = restSecs(rawRest); if (rest === null) rest = restFromNotes(notas);
     var sideGiven = side || ['por_lado', 'porLado', 'per_side', 'perSide'].some(function (k) { return o[k] !== undefined && o[k] !== null; });
     var seOk = se >= 1 && se <= 20, reps = cleanReps(o.reps != null ? o.reps : o.repeticiones), peOk = pe > 0 && pe < 1000;
+    var hasGoal = !!(mg && (mg.reps || mg.w != null)), series = seOk ? Math.round(se) : 3, seFromGoal = false;
+    if (mg && mg.reps && !seOk) { series = mg.reps.length; seFromGoal = true; }
+    var gReps = mg && mg.reps ? fitReps(mg.reps, series) : (reps ? defaultGoal({ reps: reps, series: series }).reps : null);
+    var gW = mg && mg.w != null ? mg.w : (peOk ? pe : null);
     return {
       raw: name.trim().slice(0, 80),
-      series: seOk ? Math.round(se) : 3,
+      series: series,
       reps: reps,
       peso: peOk ? pe : null,
       rpe: rp >= 1 && rp <= 10 ? rp : null, side: side, rest: rest,
       notas: notas,
-      has: { series: seOk, reps: !!reps, peso: peOk, rpe: rp >= 1 && rp <= 10, notas: notas !== '', rest: rest !== null, side: sideGiven }
+      goal: gReps || gW != null ? { w: gW, reps: gReps } : null,
+      has: { series: seOk || seFromGoal, reps: !!reps, peso: peOk, rpe: rp >= 1 && rp <= 10, notas: notas !== '', rest: rest !== null, side: sideGiven, goal: hasGoal }
     };
   }
   function normImpRoutine(o, i) {
@@ -927,10 +1040,12 @@ var RF = (function () {
   function importPrompt() {
     var names = all().map(function (e) { return e.name; }).join(', ');
     return 'Actúa como mi entrenador personal y diseña mi rutina de entrenamiento de fuerza. Responde SOLO con JSON válido (sin texto antes ni después, sin explicaciones), con exactamente este formato:\n\n' +
-      '{"rutinas":[{"nombre":"Día 1 - Empuje","ejercicios":[{"ejercicio":"Press banca","series":4,"reps":"6-8","peso":80,"rpe":8,"descanso":"2-3 min","notas":"Pausa de 1 s en el pecho"}]}]}\n\n' +
+      '{"rutinas":[{"nombre":"Día 1 - Empuje","ejercicios":[{"ejercicio":"Press banca","series":4,"reps":"6-8","peso":80,"meta":{"peso":80,"reps":[8,8,8,8]},"rpe":8,"descanso":"2-3 min","notas":"Pausa de 1 s en el pecho"}]}]}\n\n' +
       'Reglas:\n- "ejercicio" debe ser EXACTAMENTE uno de estos nombres del catálogo: ' + names + '.\n' +
       '- "series" es un número; "reps" es un número (8) o un rango escrito como texto ("6-8").\n' +
       '- "peso" (en kg; en mancuernas es por mancuerna), "rpe" (1-10), "descanso" (entre series: segundos, p. ej. 120, o texto como "2-3 min") y "notas" son opcionales: omítelos si no aplican. "peso" puede omitirse si no lo sabes (lo rellenaré yo).\n' +
+      '- "meta" es el objetivo a batir en ese ejercicio: {"peso": kg, "reps": [reps de cada serie]} con una cifra de reps por serie (p. ej. [8,8,8,8] = 4 series de 8). Cuando se cumple, subiremos el peso (doble progresión). Si la omites, usaré el peso y el tope del rango de reps.\n' +
+      '- "notas" es solo para técnica o ejecución (no escribas ahí la meta ni el descanso).\n' +
       '- "por_lado": true es opcional: ponlo en las máquinas que se cargan por lado (discos o selector a cada lado, p. ej. press de pecho en máquina o remo unilateral en máquina). Entonces "peso" es el peso de UN lado (por ejemplo 20 = 20 kg por lado). Omítelo en el resto.\n' +
       '- Una entrada de "rutinas" por cada día de entrenamiento.\n- Si necesitas un ejercicio que no está en el catálogo, usa su nombre habitual y lo crearé como personalizado.';
   }
@@ -1054,8 +1169,13 @@ var RF = (function () {
 
   // Diff de un ejercicio del plan: old y nw son items {ex, series, reps, w, rpe, notes, side, rest}; nw.has indica que campos trae
   // (sin `has`, todos los campos con valor cuentan).
+  function sameGoal(a, b) {
+    if (!a || !b) return !a && !b;
+    if ((a.w == null) !== (b.w == null) || (a.w != null && Math.abs(a.w - b.w) > 1e-9)) return false;
+    return a.reps.length === b.reps.length && a.reps.every(function (x, i) { return x === b.reps[i]; });
+  }
   function diffItem(old, nw) {
-    var h = nw.has || { series: nw.series != null, reps: !!nw.reps, peso: nw.w != null, rpe: nw.rpe != null, notas: !!nw.notes, rest: nw.rest != null, side: nw.side != null }, d = [];
+    var h = nw.has || { series: nw.series != null, reps: !!nw.reps, peso: nw.w != null, rpe: nw.rpe != null, notas: !!nw.notes, rest: nw.rest != null, side: nw.side != null, goal: !!nw.goal, coach: !!nw.coachNote }, d = [];
     var side = h.side ? !!nw.side : !!old.side;
     if (h.peso && nw.w != null && (old.w == null || Math.abs(old.w - nw.w) > 1e-9)) d.push({ k: 'peso', from: old.w, to: nw.w, fromSide: !!old.side, toSide: side });
     if (h.side && side !== !!old.side) d.push({ k: 'lado', from: !!old.side, to: side });
@@ -1063,16 +1183,35 @@ var RF = (function () {
     if (h.reps && nw.reps && String(nw.reps) !== String(old.reps || '')) d.push({ k: 'reps', from: old.reps || '', to: nw.reps });
     if (h.rpe && nw.rpe != null && nw.rpe !== old.rpe) d.push({ k: 'rpe', from: old.rpe, to: nw.rpe });
     if (h.rest && nw.rest != null && nw.rest !== planRest(old)) d.push({ k: 'descanso', from: planRest(old), to: nw.rest });
+    if (h.goal && nw.goal) {
+      var og = goalOf(old), nr = nw.goal.reps && nw.goal.reps.length ? nw.goal.reps : (og ? og.reps : null);
+      var nwg = nw.goal.w != null ? nw.goal.w : (og ? og.w : null);
+      if (nr && !sameGoal(og, { w: nwg, reps: nr })) d.push({ k: 'meta', from: og, fromSide: !!old.side, to: { w: nwg, reps: nr }, toSide: side });
+    }
+    if (h.coach && String(nw.coachNote || '').trim() && String(nw.coachNote).trim() !== String(old.coachNote || '').trim()) d.push({ k: 'entrenador', from: old.coachNote || '', to: String(nw.coachNote).trim() });
     if (h.notas && String(nw.notes || '').trim() && String(nw.notes).trim() !== String(old.notes || '').trim()) d.push({ k: 'notas', from: old.notes || '', to: String(nw.notes).trim() });
     return d;
   }
   // Copia de `old` con los campos que trae `nw` aplicados.
   function mergePlan(old, nw) {
-    var o = {}; Object.keys(old).forEach(function (k) { o[k] = old[k]; });
+    var o = {}, meta = null, rawChg = false, repsChg = false;
+    Object.keys(old).forEach(function (k) { o[k] = old[k]; });
     diffItem(old, nw).forEach(function (f) {
-      if (f.k === 'peso') o.w = f.to; else if (f.k === 'lado') o.side = f.to; else if (f.k === 'series') o.series = f.to;
-      else if (f.k === 'reps') o.reps = f.to; else if (f.k === 'rpe') o.rpe = f.to; else if (f.k === 'descanso') o.rest = f.to; else if (f.k === 'notas') o.notes = f.to;
+      if (f.k === 'peso') { o.w = f.to; rawChg = true; } else if (f.k === 'lado') o.side = f.to; else if (f.k === 'series') { o.series = f.to; rawChg = true; }
+      else if (f.k === 'reps') { o.reps = f.to; rawChg = true; repsChg = true; } else if (f.k === 'rpe') o.rpe = f.to; else if (f.k === 'descanso') o.rest = f.to; else if (f.k === 'notas') o.notes = f.to;
+      else if (f.k === 'entrenador') o.coachNote = f.to; else if (f.k === 'meta') meta = f;
     });
+    if (meta) {
+      // la meta manda: series = reps de la meta, peso = peso de la meta, y el rango de reps se conserva si sigue siendo compatible
+      o.goal = { w: meta.to.w, reps: meta.to.reps.slice() };
+      o.series = meta.to.reps.length;
+      if (meta.to.w != null) o.w = meta.to.w;
+      var rr = repsRange(o.reps), lo = Math.min.apply(null, meta.to.reps), hi = Math.max.apply(null, meta.to.reps);
+      if (!rr || lo < rr.lo || hi > rr.hi) o.reps = lo === hi ? String(lo) : lo + '-' + hi;
+    } else if (rawChg && o.goal) {
+      // cambio de peso/series/reps sin meta nueva: la meta se deriva de nuevo (se conservan las reps por serie si el rango no cambia)
+      o.goal = repsChg || !o.goal.reps ? null : { w: null, reps: fitReps(o.goal.reps, o.series >= 1 ? o.series : o.goal.reps.length) };
+    }
     return o;
   }
   // Diff de rutina completa: entradas {kind: 'same'|'change'|'add'|'remove', ni, oi, nw, old, fields}; los ejercicios que no vienen = 'remove'.
@@ -1141,7 +1280,9 @@ var RF = (function () {
     parseRoutines: parseRoutines, matchRoutines: matchRoutines, matchExercise: matchExercise, importPrompt: importPrompt, cleanReps: cleanReps, cleanNum: cleanNum, normTxt: normTxt,
     restSecs: restSecs, restFromNotes: restFromNotes, planRest: planRest, bwOn: bwOn, weightForE1: weightForE1, setForTarget: setForTarget, ratioForScore: ratioForScore,
     nextStep: nextStep, exerciseSeries: exerciseSeries, e1rmTrend: e1rmTrend, weekStats: weekStats, diffItem: diffItem, mergePlan: mergePlan,
-    diffRoutines: diffRoutines, applyDiffEntries: applyDiffEntries, findRoutine: findRoutine, parseCoach: parseCoach, coachInstructions: coachInstructions };
+    diffRoutines: diffRoutines, applyDiffEntries: applyDiffEntries, findRoutine: findRoutine, parseCoach: parseCoach, coachInstructions: coachInstructions,
+    normGoal: normGoal, defaultGoal: defaultGoal, goalOf: goalOf, fmtGoal: fmtGoal, evalGoal: evalGoal, extractGoalFromNotes: extractGoalFromNotes,
+    parseRepsList: parseRepsList, fitReps: fitReps, repsRange: repsRange, repsTop: repsTop };
   if (typeof module !== 'undefined') module.exports = api;
   return api;
 })();
@@ -1218,8 +1359,12 @@ var RF = (function () {
   function normPlan(i) {
     if (!i || !RF.byId[i.ex]) return null;
     var se = num(i.series), w = num(i.w), rp = num(i.rpe), rs = num(i.rest);
-    return { ex: i.ex, series: se >= 1 && se <= 20 ? Math.round(se) : 3, reps: RF.cleanReps(i.reps), w: w > 0 && w < 1000 ? w : null,
-      rpe: rp >= 1 && rp <= 10 ? rp : null, notes: i.notes ? String(i.notes).slice(0, 300) : '', side: i.side === true || i.side === 'true',
+    var series = se >= 1 && se <= 20 ? Math.round(se) : 3, notes = i.notes ? String(i.notes) : '';
+    // "Meta: 8-8-8-8" escrito en las notas pasa a goal.reps y se quita de las notas (las notas son solo técnica)
+    var gx = RF.extractGoalFromNotes(notes), goal = RF.normGoal(i.goal, series);
+    if (gx.reps) { notes = gx.notes; if (!goal || !goal.reps) goal = { w: goal ? goal.w : null, reps: RF.fitReps(gx.reps, series) }; }
+    return { ex: i.ex, series: series, reps: RF.cleanReps(i.reps), w: w > 0 && w < 1000 ? w : null, goal: goal,
+      rpe: rp >= 1 && rp <= 10 ? rp : null, notes: notes.slice(0, 300), coachNote: i.coachNote ? String(i.coachNote).slice(0, 300) : '', side: i.side === true || i.side === 'true',
       rest: rs >= 10 && rs <= 1800 ? Math.round(rs) : null };
   }
   // Sugerencia del entrenador para la proxima sesion de una rutina: {date, comment, items:[{ex, w, side, series, reps, rest, notes, add}]}; null = no definido.
@@ -1227,10 +1372,12 @@ var RF = (function () {
     if (!n || typeof n !== 'object' || !validDate(n.date)) return null;
     var items = (Array.isArray(n.items) ? n.items : []).map(function (i) {
       if (!i || !RF.byId[i.ex]) return null;
-      var w = num(i.w), se = num(i.series), rs = num(i.rest);
+      var w = num(i.w), se = num(i.series), rs = num(i.rest), nt = i.notes ? String(i.notes) : '';
+      var sr = se >= 1 && se <= 20 ? Math.round(se) : null, gx = RF.extractGoalFromNotes(nt), goal = RF.normGoal(i.goal, sr);
+      if (gx.reps) { nt = gx.notes; if (!goal || !goal.reps) goal = { w: goal ? goal.w : null, reps: sr ? RF.fitReps(gx.reps, sr) : gx.reps }; }
       return { ex: i.ex, w: w > 0 && w < 1000 ? w : null, side: i.side === true ? true : (i.side === false ? false : null),
-        series: se >= 1 && se <= 20 ? Math.round(se) : null, reps: RF.cleanReps(i.reps), rest: rs >= 10 && rs <= 1800 ? Math.round(rs) : null,
-        notes: i.notes ? String(i.notes).slice(0, 300) : '', add: i.add === true };
+        series: sr, reps: RF.cleanReps(i.reps), rest: rs >= 10 && rs <= 1800 ? Math.round(rs) : null, goal: goal,
+        notes: nt.slice(0, 300), add: i.add === true };
     }).filter(Boolean);
     return { date: n.date, comment: n.comment ? String(n.comment).slice(0, 1000) : '', items: items };
   }
@@ -1248,6 +1395,7 @@ var RF = (function () {
       var exs = (Array.isArray(s.exercises) ? s.exercises : []).filter(function (e) { return e && RF.byId[e.ex]; })
         .map(function (e) { var o = { ex: e.ex, sets: sanitizeSets(RF.byId[e.ex], e.sets, bw), side: e.side === true && !RF.byId[e.ex].bw };
           if (typeof e.notes === 'string' && e.notes.trim()) o.notes = e.notes.trim().slice(0, 300);
+          var sg0 = RF.normGoal(e.goal, null); if (sg0 && sg0.reps) o.goal = sg0;
           return o; })
         .filter(function (e) { return e.sets.length; });
       if (exs.length) {
@@ -1286,6 +1434,7 @@ var RF = (function () {
           return {
             ex: i.ex, notes: i.notes ? String(i.notes).slice(0, 300) : '', rpe: i.rpe ? String(i.rpe).slice(0, 4) : '', showRpe: !!i.showRpe, side: i.side === true,
             coach: i.coach ? String(i.coach).slice(0, 300) : '', was: i.was ? String(i.was).slice(0, 200) : '',
+            goal: (function (g) { return g && g.reps ? g : null; })(RF.normGoal(i.goal, null)), goalWas: i.goalWas ? String(i.goalWas).slice(0, 200) : '', gh: i.gh === true,
             rest: num(i.rest) >= 10 && num(i.rest) <= 1800 ? Math.round(num(i.rest)) : null,
             sets: (Array.isArray(i.sets) ? i.sets : []).map(function (s) {
               var w = String(s.w == null ? '' : s.w), r = String(s.r == null ? '' : s.r);
@@ -1345,8 +1494,16 @@ var RF = (function () {
       case 'reps': return 'reps ' + (f.from || '?') + ' → ' + f.to;
       case 'rpe': return 'RPE ' + (f.from == null ? '–' : fk(f.from)) + ' → ' + fk(f.to);
       case 'descanso': return 'descanso ' + (f.from ? fmtRest(f.from) : 'sin definir') + ' → ' + fmtRest(f.to);
-      default: return 'notas: "' + (f.to.length > 70 ? f.to.slice(0, 70) + '…' : f.to) + '"';
+      case 'meta': return 'Meta: ' + (f.from ? RF.fmtGoal(f.from, f.fromSide, fk) : 'sin meta') + ' → ' + RF.fmtGoal(f.to, f.toSide, fk);
+      case 'entrenador': return 'Entrenador: ' + (f.to.length > 160 ? f.to.slice(0, 160) + '…' : f.to);
+      default: return 'técnica: "' + (f.to.length > 70 ? f.to.slice(0, 70) + '…' : f.to) + '"';
     }
+  }
+  // Campos de un diff como bloques HTML (uno por línea); con cambio de meta, el peso y las series ya van dentro de la meta.
+  function fieldsHtml(fields) {
+    var hasMeta = fields.some(function (f) { return f.k === 'meta'; });
+    return fields.filter(function (f) { return !(hasMeta && (f.k === 'peso' || f.k === 'series')); })
+      .map(function (f) { return '<span style="display:block">' + esc(fieldTxt(f)) + '</span>'; }).join('');
   }
   // Valor anterior ("antes 20 kg/lado")
   function fromTxt(f) {
@@ -1569,8 +1726,12 @@ var RF = (function () {
     return '';
   }
   function coachPlan(it) {
-    var e = it.e;
-    return { ex: it.id, series: e.series, reps: e.reps, w: e.peso, rpe: e.rpe, notes: e.notas, side: e.side, rest: e.rest, has: e.has };
+    var e = it.e, h = {};
+    Object.keys(e.has || {}).forEach(function (k) { h[k] = e.has[k]; });
+    // con meta, ella manda sobre peso/series/reps; las notas del entrenador van a su propio campo (la técnica de la rutina no se toca)
+    if (h.goal) { h.peso = false; h.series = false; h.reps = false; }
+    h.coach = !!h.notas; h.notas = false;
+    return { ex: it.id, series: e.series, reps: e.reps, w: e.peso, rpe: e.rpe, notes: '', coachNote: e.notas, side: e.side, rest: e.rest, goal: e.has.goal ? e.goal : null, has: h };
   }
   function coachFields(it, r) { return it.oi >= 0 ? RF.diffItem(r.items[it.oi], coachPlan(it)) : []; }
   function coachResolve(it, r) {
@@ -1606,7 +1767,7 @@ var RF = (function () {
       if (!c.items.length) h += '<div class="mut">La respuesta no trae ejercicios: solo se guardará el comentario.</div>';
       c.items.forEach(function (it, k) {
         var e = it.e, ex = it.id ? RF.byId[it.id] : null, fields = coachFields(it, r), body;
-        if (it.oi >= 0 && fields.length) body = '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-coach="apply" data-k="' + k + '"' + (it.apply ? ' checked' : '') + '><span><b>' + esc(ex.name) + '</b>: ' + esc(fields.map(fieldTxt).join(' · ')) + '</span></label>';
+        if (it.oi >= 0 && fields.length) body = '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-coach="apply" data-k="' + k + '"' + (it.apply ? ' checked' : '') + '><span><b>' + esc(ex.name) + '</b>' + fieldsHtml(fields) + '</span></label>';
         else if (it.oi >= 0) body = '<div><b>' + esc(ex.name) + '</b> <span class="mut">· sin cambios respecto al plan</span></div>';
         else if (ex) body = '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-coach="apply" data-k="' + k + '"' + (it.apply ? ' checked' : '') + '><span>Añadir a la rutina: <b>' + esc(ex.name) + '</b><br><span class="mut">' + esc(impPlan(e)) + '</span></span></label>';
         else body = '<div><b>' + esc(e.raw) + '</b> <span class="mut">· no reconozco este ejercicio: elige uno o no lo uses</span></div>';
@@ -1638,12 +1799,12 @@ var RF = (function () {
       if (!chosen.length && !com) { toast('No hay nada que guardar'); return; }
       r.next = normNext({ date: today(), comment: com, items: chosen.map(function (it) {
         var e = it.e, h = e.has;
-        return { ex: it.id, w: h.peso ? e.peso : null, side: h.side ? !!e.side : null, series: h.series ? e.series : null, reps: h.reps ? e.reps : '', rest: h.rest ? e.rest : null, notes: h.notas ? e.notas : '', add: it.oi < 0 };
+        return { ex: it.id, w: h.peso ? e.peso : null, side: h.side ? !!e.side : null, series: h.series ? e.series : null, reps: h.reps ? e.reps : '', rest: h.rest ? e.rest : null, notes: h.notas ? e.notas : '', add: it.oi < 0, goal: h.goal ? e.goal : null };
       }) });
     } else {
       chosen.forEach(function (it) {
         if (it.oi >= 0) { var m = normPlan(RF.mergePlan(r.items[it.oi], coachPlan(it))); if (m) r.items[it.oi] = m; }
-        else { var e = it.e, np = normPlan({ ex: it.id, series: e.series, reps: e.reps, w: e.peso, rpe: e.rpe, notes: e.notas, side: e.side, rest: e.rest }); if (np) r.items.push(np); }
+        else { var e = it.e, np = normPlan({ ex: it.id, series: e.series, reps: e.reps, w: e.peso, rpe: e.rpe, notes: '', coachNote: e.notas, side: e.side, rest: e.rest, goal: e.has.goal ? e.goal : null }); if (np) r.items.push(np); }
       });
       r.next = com ? normNext({ date: today(), comment: com, items: [] }) : null;
     }
@@ -1842,6 +2003,7 @@ var RF = (function () {
     var h = '<div class="row"><h3 class="sp">¿Cómo funcionan los rangos?</h3><button class="x" data-act="close" aria-label="Cerrar">✕</button></div>';
     h += '<div class="how">' +
       '<p>Cada serie se convierte en un 1RM estimado (la carga máxima que levantarías en 1 repetición) y se divide entre tu peso corporal. Ese ratio se compara con estándares del ejercicio y da una puntuación de 0 a 100, que se traduce en un rango. El rango de un músculo es el promedio de sus 2 mejores ejercicios principales; el general es la suma de los 12 músculos entre 12.</p>' +
+      '<p><b>Metas y doble progresión.</b> Cada ejercicio tiene una meta: un peso y las reps de cada serie (por ejemplo 20 kg/lado × 8-8-8-8). Una serie cumple si la marcas ✓ con al menos ese peso y esas reps; cuando cumples todas, aparece «¡Meta cumplida!». Entonces toca subir el peso y fijar una meta nueva; si no la cumples, mantén el peso y repite hasta lograrlo. Tu entrenador IA recibe cada meta con lo que hiciste y te propone la siguiente.</p>' +
       '<div class="card" style="margin:10px 0"><b>Ejemplo</b><div class="mut" style="font-size:14px;margin-top:4px">Press banca con 80 kg × 5 reps y 80 kg de peso corporal: 1RM estimado 93 kg, ratio 1,17×, puntuación 47 (Oro III). Si tu press inclinado puntúa 40, el rango de Pecho es el promedio: (47 + 40) / 2 = 43 (Oro III).</div></div>' +
       '<details class="det"><summary>Detalles</summary>' +
       '<h4>1RM estimado</h4><p>Fórmula de Epley: <b>peso × (1 + reps / 30)</b>, con un tope de 12 reps (con más, la fórmula se dispara). En peso corporal: (peso corporal × factor + lastre) × (1 + reps / 30).</p>' +
@@ -1947,18 +2109,19 @@ var RF = (function () {
   }
   // Las series nuevas NO traen valores reales: lo anterior o planificado va como placeholder (pw/pr).
   function newItem(exId, plan) {
-    var last = lastSets(exId), sets = [], n = plan ? plan.series : (last ? last.sets.length : 3);
+    var last = lastSets(exId), sets = [], n = plan ? plan.series : (last ? last.sets.length : 3), goal = plan ? RF.goalOf(plan) : null;
     n = Math.max(1, Math.min(20, n));
     for (var j = 0; j < n; j++) {
       var ls = last ? last.sets[Math.min(j, last.sets.length - 1)] : null;
       sets.push({ w: '', r: '', rpe: '', done: false,
-        pw: plan && plan.w != null ? String(plan.w) : (ls && ls.w ? String(ls.w) : ''),
-        pr: plan && plan.reps ? plan.reps : (ls ? String(ls.r) : '') });
+        pw: goal && goal.w != null ? String(goal.w) : (plan && plan.w != null ? String(plan.w) : (ls && ls.w ? String(ls.w) : '')),
+        pr: goal && goal.reps[Math.min(j, goal.reps.length - 1)] ? String(goal.reps[Math.min(j, goal.reps.length - 1)]) : (plan && plan.reps ? plan.reps : (ls ? String(ls.r) : '')) });
     }
     // kg por lado: lo marca la rutina o, si no, se recuerda lo usado en la última sesión de ese ejercicio
     var side = !RF.byId[exId].bw && !!((plan && plan.side) || (last && last.side));
     return { ex: exId, notes: plan ? plan.notes : '', rpe: plan && plan.rpe ? String(plan.rpe) : '', showRpe: !!(plan && plan.rpe), side: side, sets: sets,
-      coach: '', was: '', rest: plan ? RF.planRest(plan) : null };
+      coach: plan && plan.coachNote ? plan.coachNote : '', was: '', rest: plan ? RF.planRest(plan) : null,
+      goal: goal && goal.reps ? { w: goal.w, reps: goal.reps.slice() } : null, goalWas: '', gh: false };
   }
   function ensureDraft() { if (!state.draft) state.draft = { date: today(), routine: '', rid: '', sug: null, editId: '', items: [] }; return state.draft; }
   function draftIntact(d) {
@@ -1974,6 +2137,26 @@ var RF = (function () {
     if (!(r > 0)) return '';
     var v = RF.setE1RM(ex, { w: isNaN(w) ? 0 : w, r: r }, state.profile.weight, item.side);
     return v > 0 ? fk(v) : '';
+  }
+  // Meta del ejercicio en el entrenamiento: evaluación de las series marcadas contra la meta (peso >= meta, reps >= meta de esa serie).
+  function draftEval(it) {
+    var g = it.goal; if (!g || !g.reps) return null;
+    var sets = it.sets.map(function (s) { var w = String(s.w).trim() !== '' ? num(s.w) : 0, r = String(s.r).trim() !== '' ? num(s.r) : NaN; return { w: w, r: r, done: !!s.done }; });
+    return RF.evalGoal(g, sets, !!RF.byId[it.ex].bw);
+  }
+  function goalInner(it) {
+    var ev = draftEval(it); if (!ev) return '';
+    return '<div><b>Meta:</b> ' + esc(RF.fmtGoal(it.goal, it.side, fk)) + (it.goalWas ? ' <span class="mut">(' + esc(it.goalWas) + ')</span>' : '') + '</div>' +
+      '<div class="g-cnt' + (ev.met ? ' ok' : '') + '">' + ev.done + '/' + ev.total + ' series cumplidas' + (ev.met ? '<span class="g-badge">¡Meta cumplida!</span>' : '') + '</div>';
+  }
+  function setMark(it, ev, j) {
+    return (j + 1) + (ev && j < ev.total && it.sets[j].done ? '<small class="' + (ev.per[j] ? 'gok' : 'gno') + '" aria-label="' + (ev.per[j] ? 'cumple la meta' : 'no llega a la meta') + '">✓</small>' : '');
+  }
+  function refreshGoal(i) {
+    var it = state.draft && state.draft.items[i]; if (!it) return;
+    var gh = $('#gh' + i); if (gh) gh.innerHTML = goalInner(it);
+    var ev = draftEval(it);
+    it.sets.forEach(function (s, j) { var n = $('#gs' + i + '_' + j); if (n) n.innerHTML = setMark(it, ev, j); });
   }
   function viewTrain() {
     fixDraftDate();
@@ -1999,12 +2182,14 @@ var RF = (function () {
         '<div class="mut">' + esc(ex.equip) + (ex.equip === 'Mancuerna' ? ' (kg por mancuerna)' : '') + (it.side ? ' (kg por lado)' : '') + (last ? ' · Último: ' + last.sets.map(function (s) { return (ex.bw && !s.w ? 'PC' : fk(s.w) + (last.side && !ex.bw ? ' kg/lado' : '')) + '×' + s.r; }).slice(0, 4).join(', ') : '') + '</div>' +
         (ex.est ? '<div class="mut" style="font-size:12px">rango estimado · varía según la máquina</div>' : '') + '</div>' +
         '<button class="x" data-act="del-item" data-i="' + i + '" aria-label="Quitar ejercicio">✕</button></div>';
-      if (it.notes) h += '<div class="plan-note">Nota: ' + esc(it.notes) + '</div>';
+      if (it.goal && it.goal.reps) h += '<div class="goalbar" id="gh' + i + '">' + goalInner(it) + '</div>';
+      if (it.notes) h += '<div class="plan-note"><b>Técnica:</b> ' + esc(it.notes) + '</div>';
       if (it.coach) h += '<div class="plan-note coach-note"><b>Entrenador:</b> ' + esc(it.coach) + '</div>';
       if (it.was) h += '<div class="mut coach-was">' + esc(it.was) + '</div>';
       h += '<div class="setrow hd"><span></span><span>' + (ex.bw ? 'Lastre kg' : (it.side ? 'kg/lado' : 'Peso kg')) + '</span><span>Reps</span><span style="text-align:right">1RM</span><span style="text-align:center">Hecha</span><span></span></div>';
+      var gev = draftEval(it);
       it.sets.forEach(function (s, j) {
-        h += '<div class="setrow' + (s.done ? ' done' : '') + '"><span class="n">' + (j + 1) + '</span>' +
+        h += '<div class="setrow' + (s.done ? ' done' : '') + '"><span class="n" id="gs' + i + '_' + j + '">' + setMark(it, gev, j) + '</span>' +
           '<input inputmode="decimal" data-f="w" data-i="' + i + '" data-s="' + j + '" value="' + esc(s.w) + '" placeholder="' + esc(s.pw || (ex.bw ? '0' : '')) + '" aria-label="Peso">' +
           '<input inputmode="numeric" data-f="r" data-i="' + i + '" data-s="' + j + '" value="' + esc(s.r) + '" placeholder="' + esc(s.pr || 'reps') + '" aria-label="Repeticiones">' +
           '<span class="e" id="e' + i + '_' + j + '">' + esc(setEstimate(it, s)) + '</span>' +
@@ -2065,6 +2250,7 @@ var RF = (function () {
       if (sets.length) {
         var eo = { ex: it.ex, sets: sets, side: !!it.side && !ex.bw };
         if (it.notes && String(it.notes).trim()) eo.notes = String(it.notes).trim().slice(0, 300);
+        if (it.goal && it.goal.reps && it.goal.reps.length) eo.goal = { w: it.goal.w, reps: it.goal.reps.slice() };
         exercises.push(eo);
       }
     });
@@ -2115,7 +2301,8 @@ var RF = (function () {
     var s = state.sessions.filter(function (x) { return x.id === id; })[0]; if (!s) return;
     function go() {
       state.draft = { date: s.date, routine: s.routine || '', rid: '', sug: null, editId: s.id, items: s.exercises.map(function (e) {
-        return { ex: e.ex, notes: e.notes || '', rpe: '', showRpe: e.sets.some(function (x) { return x.rpe; }), side: !!e.side, coach: '', was: '', rest: null, sets: e.sets.map(function (x) {
+        return { ex: e.ex, notes: e.notes || '', rpe: '', showRpe: e.sets.some(function (x) { return x.rpe; }), side: !!e.side, coach: '', was: '', rest: null,
+          goal: e.goal ? { w: e.goal.w, reps: e.goal.reps.slice() } : null, goalWas: '', gh: true, sets: e.sets.map(function (x) {
           return { w: String(x.w), r: String(x.r), rpe: x.rpe ? String(x.rpe) : '', done: true, pw: '', pr: '' };
         }) };
       }) };
@@ -2184,6 +2371,7 @@ var RF = (function () {
     else if (it.side) t += ' · kg por lado';
     if (it.rpe) t += ' · RPE ' + fk(it.rpe);
     var rs = RF.planRest(it); if (rs) t += ' · descanso ' + fmtRest(rs);
+    var g = RF.goalOf(it); if (g) t += ' · Meta ' + RF.fmtGoal(g, it.side, fk);
     return t;
   }
   function viewRoutines() {
@@ -2200,6 +2388,10 @@ var RF = (function () {
     });
     return h;
   }
+  function editDefReps(it) {
+    var g = RF.defaultGoal({ reps: RF.cleanReps(it.reps), series: num(it.series) >= 1 ? num(it.series) : 3 });
+    return g ? g.reps.join('-') : '8-8-8';
+  }
   function viewRoutineEdit() {
     var r = ui.rEdit;
     var h = '<div class="card"><label class="fld" style="margin:0"><span>Nombre de la rutina</span><input type="text" id="rname" maxlength="60" value="' + esc(r.name) + '" placeholder="Ej. Empuje"></label></div>';
@@ -2209,9 +2401,12 @@ var RF = (function () {
         '<div class="plan3"><label class="fld"><span>Series</span><input inputmode="numeric" data-rf="series" data-i="' + i + '" value="' + esc(it.series) + '"></label>' +
         '<label class="fld"><span>Reps (8 o 6-8)</span><input data-rf="reps" data-i="' + i + '" value="' + esc(it.reps == null ? '' : it.reps) + '"></label>' +
         '<label class="fld"><span>' + (it.side ? 'kg por lado' : 'Peso kg') + '</span><input inputmode="decimal" data-rf="w" data-i="' + i + '" value="' + esc(it.w == null ? '' : it.w) + '" placeholder="opc."></label></div>' +
+        '<div class="plan2"><label class="fld"><span>Meta: peso ' + (it.side ? '(kg/lado)' : '(kg)') + '</span><input inputmode="decimal" data-rf="goalW" data-i="' + i + '" value="' + esc(it.goalW == null ? '' : it.goalW) + '" placeholder="' + esc(it.w === '' || it.w == null ? 'opc.' : it.w) + '"></label>' +
+        '<label class="fld"><span>Meta: reps por serie (8-8-8-8)</span><input data-rf="goalReps" data-i="' + i + '" value="' + esc(it.goalReps == null ? '' : it.goalReps) + '" placeholder="' + esc(editDefReps(it)) + '" class="' + (it.goalReps && !RF.parseRepsList(it.goalReps) ? 'bad' : '') + '"></label></div>' +
         '<label class="fld"><span>Descanso entre series (segundos, opcional)</span><input inputmode="numeric" data-rf="rest" data-i="' + i + '" value="' + esc(it.rest == null ? '' : it.rest) + '" placeholder="' + esc(RF.planRest({ notes: it.notes }) || 'por defecto') + '"></label>' +
         (RF.byId[it.ex].bw ? '' : '<label class="chk"><input type="checkbox" data-rf="side" data-i="' + i + '"' + (it.side ? ' checked' : '') + '> kg por lado (máquina cargada por lado)</label>') +
-        '<label class="fld"><span>Notas (opcional)</span><input type="text" maxlength="300" data-rf="notes" data-i="' + i + '" value="' + esc(it.notes == null ? '' : it.notes) + '"></label></div>';
+        '<label class="fld"><span>Técnica (notas, opcional)</span><input type="text" maxlength="300" data-rf="notes" data-i="' + i + '" value="' + esc(it.notes == null ? '' : it.notes) + '"></label>' +
+        (it.coachNote ? '<div class="mut" style="font-size:13px"><b>Entrenador:</b> ' + esc(it.coachNote) + '</div>' : '') + '</div>';
     }).join('') : '<div class="card"><div class="empty">Sin ejercicios todavía</div></div>';
     return h + '<div class="btns"><button class="btn" data-act="r-add">+ Añadir ejercicio</button><button class="btn ok" data-act="routine-save">Guardar rutina</button><button class="btn" data-act="routine-cancel">Cancelar</button></div>';
   }
@@ -2222,11 +2417,19 @@ var RF = (function () {
         var sg = nx ? nx.items.filter(function (n) { return n.ex === it.ex && !n.add; })[0] : null, eff = it, item;
         if (sg) {
           eff = {}; Object.keys(it).forEach(function (k) { eff[k] = it[k]; });
+          var chg = (sg.w != null && sg.w !== it.w) || (sg.series && sg.series !== it.series) || (sg.reps && sg.reps !== it.reps);
           if (sg.w != null) eff.w = sg.w; if (sg.side !== null) eff.side = sg.side; if (sg.series) eff.series = sg.series; if (sg.reps) eff.reps = sg.reps; if (sg.rest) eff.rest = sg.rest;
+          if (sg.goal) { // la meta sugerida manda en esa sesión
+            if (sg.goal.reps && !sg.series) eff.series = sg.goal.reps.length;
+            var gr = sg.goal.reps || (it.goal && it.goal.reps) || null;
+            eff.goal = { w: sg.goal.w, reps: gr ? RF.fitReps(gr, eff.series) : null };
+          } else if (chg) eff.goal = null; // peso/series/reps nuevos sin meta: se deriva de ellos
         }
         item = newItem(it.ex, eff);
         if (sg) {
-          item.coach = sg.notes;
+          var og = RF.goalOf(it), ng = RF.goalOf(eff);
+          if (og && ng && RF.fmtGoal(og, !!it.side) !== RF.fmtGoal(ng, !!eff.side)) item.goalWas = 'antes ' + RF.fmtGoal(og, !!it.side, fk);
+          if (sg.notes) item.coach = sg.notes;
           var was = RF.diffItem(it, { ex: it.ex, series: sg.series, reps: sg.reps, w: sg.w, side: sg.side, rest: sg.rest, rpe: null, notes: '',
             has: { series: sg.series != null, reps: !!sg.reps, peso: sg.w != null, side: sg.side !== null, rest: sg.rest != null, rpe: false, notas: false } })
             .map(fromTxt).filter(Boolean);
@@ -2235,7 +2438,7 @@ var RF = (function () {
         return item;
       });
       if (nx) nx.items.filter(function (n) { return n.add; }).forEach(function (n) {
-        var item = newItem(n.ex, { ex: n.ex, series: n.series || 3, reps: n.reps, w: n.w, side: n.side === true, rpe: null, notes: '', rest: n.rest });
+        var item = newItem(n.ex, { ex: n.ex, series: n.series || (n.goal && n.goal.reps ? n.goal.reps.length : 3), reps: n.reps, w: n.w, side: n.side === true, rpe: null, notes: '', rest: n.rest, goal: n.goal });
         item.coach = n.notes; item.was = 'Ejercicio añadido por tu entrenador'; items.push(item);
       });
       state.draft = { date: today(), routine: r.name, rid: r.id, sug: nx ? JSON.parse(JSON.stringify(nx)) : null, editId: '', items: items };
@@ -2266,14 +2469,14 @@ var RF = (function () {
     ui.imp = { routines: parsed.routines.map(function (r) {
       var same = state.routines.filter(function (x) { return norm(x.name) === norm(r.nombre); })[0], conflict = !!same;
       return { name: r.nombre, conflict: conflict, target: same ? same.id : '', mode: conflict ? 'update' : '', chk: {}, exs: r.ejercicios.map(function (e) {
-        return { raw: e.raw, series: e.series, reps: e.reps, peso: e.peso, rpe: e.rpe, notas: e.notas, side: !!e.side, rest: e.rest, has: e.has, sideTouched: false, score: e.match.score, sugg: e.match.name,
+        return { raw: e.raw, series: e.series, reps: e.reps, peso: e.peso, rpe: e.rpe, notas: e.notas, side: !!e.side, rest: e.rest, has: e.has, goal: e.has && e.has.goal ? e.goal : null, sideTouched: false, score: e.match.score, sugg: e.match.name,
           sel: e.match.score >= 0.5 ? e.match.id : '', cname: e.raw, cmus: 'pecho', ctype: 'load', clike: '' };
       }) };
     }), via: parsed.via };
     renderReview();
   }
   function impPlan(e) {
-    return e.series + '×' + (e.reps || '?') + (e.peso != null ? ' · ' + fk(e.peso) + (e.side ? ' kg/lado' : ' kg') : (e.side ? ' · kg por lado' : '')) + (e.rpe ? ' · RPE ' + fk(e.rpe) : '') + (e.rest ? ' · descanso ' + fmtRest(e.rest) : '') + (e.notas ? ' · ' + e.notas : '');
+    return e.series + '×' + (e.reps || '?') + (e.peso != null ? ' · ' + fk(e.peso) + (e.side ? ' kg/lado' : ' kg') : (e.side ? ' · kg por lado' : '')) + (e.rpe ? ' · RPE ' + fk(e.rpe) : '') + (e.rest ? ' · descanso ' + fmtRest(e.rest) : '') + (e.goal && e.has && e.has.goal ? ' · Meta ' + RF.fmtGoal(e.goal, e.side, fk) : '') + (e.notas ? ' · ' + e.notas : '');
   }
   // Diff de una rutina importada contra la existente (por ejercicio: cambios, altas y bajas con check individual).
   function impEntries(r) {
@@ -2283,7 +2486,7 @@ var RF = (function () {
       if (e.sel === '__skip' || e.sel === '') return;
       var has = {}; Object.keys(e.has || {}).forEach(function (k) { has[k] = e.has[k]; });
       has.side = !!(has.side || e.sideTouched);
-      plans.push({ ex: e.sel === '__new' ? '__new:' + ei : e.sel, series: e.series, reps: e.reps, w: e.peso, rpe: e.rpe, notes: e.notas, side: e.side, rest: e.rest, has: has, _ei: ei });
+      plans.push({ ex: e.sel === '__new' ? '__new:' + ei : e.sel, series: e.series, reps: e.reps, w: e.peso, rpe: e.rpe, notes: e.notas, side: e.side, rest: e.rest, goal: e.goal, has: has, _ei: ei });
     });
     return RF.diffRoutines(tgt.items, plans);
   }
@@ -2295,8 +2498,8 @@ var RF = (function () {
     if (!shown.length) h += '<div class="mut">Sin cambios: la rutina importada es igual a la actual.</div>';
     shown.forEach(function (x) {
       var name = x.nw ? (x.nw.ex.indexOf('__new:') === 0 ? r.exs[x.nw._ei].cname + ' (nuevo)' : RF.byId[x.nw.ex].name) : RF.byId[x.old.ex].name;
-      var desc = x.kind === 'add' ? 'Añadir a la rutina · ' + impPlan(r.exs[x.nw._ei]) : (x.kind === 'remove' ? 'Quitar de la rutina (no viene en lo importado)' : x.fields.map(fieldTxt).join(' · '));
-      h += '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-imp="chg" data-r="' + ri + '" data-k="' + esc(impKey(x)) + '"' + (impOn(r, x) ? ' checked' : '') + '><span><b>' + esc(name) + '</b><br><span class="mut">' + esc(desc) + '</span></span></label>';
+      var desc = x.kind === 'add' ? esc('Añadir a la rutina · ' + impPlan(r.exs[x.nw._ei])) : (x.kind === 'remove' ? 'Quitar de la rutina (no viene en lo importado)' : fieldsHtml(x.fields));
+      h += '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-imp="chg" data-r="' + ri + '" data-k="' + esc(impKey(x)) + '"' + (impOn(r, x) ? ' checked' : '') + '><span><b>' + esc(name) + '</b><span class="mut" style="display:block">' + desc + '</span></span></label>';
     });
     if (same > 0) h += '<div class="mut">' + same + (same === 1 ? ' ejercicio sin cambios.' : ' ejercicios sin cambios.') + '</div>';
     return h;
@@ -2380,7 +2583,7 @@ var RF = (function () {
     var added = 0;
     resolved.forEach(function (x) {
       var items = x.items.map(function (i) {
-        return normPlan({ ex: i.id, series: i.e.series, reps: i.e.reps, w: i.e.peso, rpe: i.e.rpe, notes: i.e.notas, side: i.e.side, rest: i.e.rest });
+        return normPlan({ ex: i.id, series: i.e.series, reps: i.e.reps, w: i.e.peso, rpe: i.e.rpe, notes: i.e.notas, side: i.e.side, rest: i.e.rest, goal: i.e.goal });
       }).filter(Boolean);
       if (!items.length) return;
       var tgt = x.r.mode === 'update' ? routineById(x.r.target) : null;
@@ -2388,7 +2591,7 @@ var RF = (function () {
         var plans = x.items.map(function (i) {
           var has = {}; Object.keys(i.e.has || {}).forEach(function (k) { has[k] = i.e.has[k]; });
           has.side = !!(has.side || i.e.sideTouched);
-          return { ex: i.id, series: i.e.series, reps: i.e.reps, w: i.e.peso, rpe: i.e.rpe, notes: i.e.notas, side: i.e.side, rest: i.e.rest, has: has, _ei: i.ei };
+          return { ex: i.id, series: i.e.series, reps: i.e.reps, w: i.e.peso, rpe: i.e.rpe, notes: i.e.notas, side: i.e.side, rest: i.e.rest, goal: i.e.goal, has: has, _ei: i.ei };
         });
         var en = RF.diffRoutines(tgt.items, plans);
         tgt.items = RF.applyDiffEntries(tgt.items, en, function (z) { return impOn(x.r, z); }).map(normPlan).filter(Boolean);
@@ -2423,8 +2626,10 @@ var RF = (function () {
         '<button class="btn sm" style="width:100%" data-act="export-day" data-date="' + esc(s.date) + '">Exportar para mi entrenador IA<span class="sub">Genera un resumen para pegar en ChatGPT, Claude u otro entrenador IA</span></button>' +
         '<button class="btn sm" style="width:100%;margin-top:8px" data-act="coach-open" data-sid="' + esc(s.id) + '">Pegar respuesta del entrenador IA</button>' +
         s.exercises.map(function (e) {
-          var ex = RF.byId[e.ex];
-          return '<div style="margin-top:8px"><div class="nm" data-act="exercise" data-id="' + esc(e.ex) + '" style="cursor:pointer">' + esc(ex.name) + '</div><div class="mut">' +
+          var ex = RF.byId[e.ex], gev = e.goal ? RF.evalGoal(e.goal, e.sets, !!ex.bw) : null;
+          return '<div style="margin-top:8px"><div class="nm" data-act="exercise" data-id="' + esc(e.ex) + '" style="cursor:pointer">' + esc(ex.name) +
+            (gev ? '<span class="hg" title="Meta ' + esc(RF.fmtGoal(e.goal, e.side, fk)) + '" aria-label="' + (gev.met ? 'Meta cumplida' : 'Meta no cumplida') + '">' + (gev.met ? '✅' : '◐') + ' ' + gev.done + '/' + gev.total + '</span>' : '') + '</div>' +
+            (gev ? '<div class="mut" style="font-size:12px">Meta ' + esc(RF.fmtGoal(e.goal, e.side, fk)) + '</div>' : '') + '<div class="mut">' +
             e.sets.map(function (x) { return (ex.bw && !x.w ? 'PC' : fk(x.w) + (ex.bw ? ' lastre' : (e.side ? ' kg/lado' : ''))) + '×' + x.r + (x.rpe ? ' @' + fk(x.rpe) : ''); }).join(' · ') + '</div></div>';
         }).join('') + '</div>';
     }).join('');
@@ -2596,6 +2801,8 @@ var RF = (function () {
         save(); render();
         if (justDone) { // descanso: no tiene sentido tras la ultima serie del entrenamiento
           unlockAudio();
+          var gev2 = draftEval(di);
+          if (gev2 && gev2.met && !di.gh) { di.gh = true; save(); toast('¡Meta cumplida en ' + dex.name + '!'); }
           if (state.draft.items.some(function (q) { return q.sets.some(function (z) { return !z.done; }); })) startRest(di); else stopRest();
         }
         break;
@@ -2609,10 +2816,11 @@ var RF = (function () {
       case 'err-close': var eb = document.getElementById('saveerr'); if (eb) eb.remove(); break;
       case 'routine-new': ui.rEdit = { id: null, name: '', items: [] }; render(); break;
       case 'routine-edit': var r = state.routines.filter(function (x) { return x.id === id; })[0];
-        if (r) { ui.rEdit = { id: r.id, name: r.name, items: r.items.map(function (q) { return { ex: q.ex, series: String(q.series), reps: q.reps, w: q.w == null ? '' : String(q.w), rpe: q.rpe, notes: q.notes || '', side: !!q.side, rest: q.rest == null ? '' : String(q.rest) }; }) }; render(); } break;
+        if (r) { ui.rEdit = { id: r.id, name: r.name, items: r.items.map(function (q) { return { ex: q.ex, series: String(q.series), reps: q.reps, w: q.w == null ? '' : String(q.w), rpe: q.rpe, notes: q.notes || '', side: !!q.side, rest: q.rest == null ? '' : String(q.rest),
+          goalW: q.goal && q.goal.w != null ? String(q.goal.w) : '', goalReps: q.goal && q.goal.reps ? q.goal.reps.join('-') : '', coachNote: q.coachNote || '' }; }) }; render(); } break;
       case 'routine-del': confirmBox('¿Borrar esta rutina?', 'Borrar', function () { state.routines = state.routines.filter(function (x) { return x.id !== id; }); save(); closeSheet(); render(); }); break;
       case 'routine-start': startRoutine(id); break;
-      case 'r-add': openPicker(function (exId) { ui.rEdit.items.push({ ex: exId, series: '3', reps: '', w: '', rpe: null, notes: '', side: false, rest: '' }); closeSheet(); render(); }); break;
+      case 'r-add': openPicker(function (exId) { ui.rEdit.items.push({ ex: exId, series: '3', reps: '', w: '', rpe: null, notes: '', side: false, rest: '', goalW: '', goalReps: '', coachNote: '' }); closeSheet(); render(); }); break;
       case 'r-rem': ui.rEdit.items.splice(i, 1); render(); break;
       case 'r-up': if (i > 0) { var x = ui.rEdit.items; x.splice(i - 1, 0, x.splice(i, 1)[0]); render(); } break;
       case 'r-down': var y = ui.rEdit.items; if (i < y.length - 1) { y.splice(i + 1, 0, y.splice(i, 1)[0]); render(); } break;
@@ -2621,7 +2829,14 @@ var RF = (function () {
         var e = ui.rEdit, nm = (e.name || '').trim();
         if (!nm) { toast('Ponle un nombre a la rutina'); break; }
         if (!e.items.length) { toast('Añade al menos un ejercicio'); break; }
-        var items = e.items.map(normPlan).filter(Boolean);
+        var badG = '', items = e.items.map(function (q) {
+          var gw = String(q.goalW == null ? '' : q.goalW).trim(), gr = String(q.goalReps == null ? '' : q.goalReps).trim(), o = {};
+          Object.keys(q).forEach(function (k) { o[k] = q[k]; });
+          if ((gr !== '' && !RF.parseRepsList(gr)) || (gw !== '' && !(num(gw) > 0))) { if (!badG) badG = RF.byId[q.ex].name; }
+          o.goal = { w: gw === '' ? null : num(gw), reps: gr === '' ? null : gr };
+          return normPlan(o);
+        }).filter(Boolean);
+        if (badG) { toast('Meta no válida en ' + badG + ': peso > 0 y reps como 8-8-8-8'); break; }
         if (e.id) { state.routines.forEach(function (rr) { if (rr.id === e.id) { rr.name = nm; rr.items = items; } }); }
         else state.routines.push({ id: uid(), name: nm, items: items, next: null, lastNext: null });
         ui.rEdit = null; save(); render(); toast('Rutina guardada'); break;
@@ -2650,12 +2865,21 @@ var RF = (function () {
     if (t.id === 'pq') { $('#plist').innerHTML = pickerList(t.value); return; }
     if (t.id === 'rname' && ui.rEdit) { ui.rEdit.name = t.value; return; }
     if (t.id === 'tdate' && state.draft) { if (validDate(t.value)) { state.draft.date = t.value; ui.dateOk = t.value; save(); } return; }
-    if (t.dataset && t.dataset.rf && ui.rEdit) { var q = ui.rEdit.items[+t.dataset.i]; if (q) { q[t.dataset.rf] = t.type === 'checkbox' ? t.checked : t.value; if (t.dataset.rf === 'side') render(); } return; }
+    if (t.dataset && t.dataset.rf && ui.rEdit) {
+      var q = ui.rEdit.items[+t.dataset.i];
+      if (q) {
+        q[t.dataset.rf] = t.type === 'checkbox' ? t.checked : t.value;
+        if (t.dataset.rf === 'side') render();
+        else if (t.dataset.rf === 'goalReps') t.classList.toggle('bad', t.value.trim() !== '' && !RF.parseRepsList(t.value));
+      }
+      return;
+    }
     if (t.dataset && t.dataset.f && state.draft) {
       var i = +t.dataset.i, j = +t.dataset.s, it = state.draft.items[i];
       if (!it) return;
       it.sets[j][t.dataset.f] = t.value; save();
       var out = $('#e' + i + '_' + j); if (out) out.textContent = setEstimate(it, it.sets[j]);
+      refreshGoal(i);
     }
   }
   function onSubmit(ev) {
