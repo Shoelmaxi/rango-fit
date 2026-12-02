@@ -1,20 +1,26 @@
-// Rango Fit service worker: caché para uso sin conexión.
-const CACHE = 'rangofit-v1';
+// Rango Fit service worker: caché para uso sin conexión (stale-while-revalidate).
+const CACHE = 'rangofit-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+// Sin skipWaiting automático: la app muestra "Nueva versión disponible" y envía el mensaje.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Red primero (para recibir actualizaciones), caché si no hay conexión.
+self.addEventListener('message', e => {
+  if (e.data === 'skipWaiting' || (e.data && e.data.type === 'SKIP_WAITING')) self.skipWaiting();
+});
+// Responde al instante desde caché si existe y actualiza en segundo plano; si no hay caché, red.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    fetch(e.request).then(r => {
-      const copy = r.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy));
+  const req = e.request;
+  if (req.method !== 'GET' || !req.url.startsWith('http')) return;
+  e.respondWith(caches.open(CACHE).then(cache => cache.match(req).then(cached => {
+    const net = fetch(req).then(r => {
+      if (r && r.ok) cache.put(req, r.clone());
       return r;
-    }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
-  );
+    });
+    if (cached) { e.waitUntil(net.catch(() => {})); return cached; }
+    return net.catch(() => cache.match('./index.html'));
+  })));
 });
