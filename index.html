@@ -97,6 +97,16 @@ select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line
 .impex{border-top:1px solid var(--line);padding:10px 0}
 .impex.bad{background:#2a1520;border-radius:10px;padding:10px 8px}
 .cform{margin-top:8px;padding:8px;border:1px dashed var(--line);border-radius:12px}
+.grp>summary{display:flex;align-items:center;gap:12px;padding:10px 4px;cursor:pointer;list-style:none;border-bottom:1px solid var(--line)}
+.grp>summary::-webkit-details-marker{display:none}
+.grp>summary::after{content:'▾';color:var(--mut);margin-left:4px}
+.grp[open]>summary::after{content:'▴'}
+.grp>summary .nm{font-weight:700}
+.grpbody{padding:0 0 4px 14px;border-left:2px solid var(--line);margin:0 0 6px 10px}
+.grpmore{text-align:right}
+.grpmore .lnk{font-size:13px;padding:6px 4px}
+.stale{color:#e0b44a}
+.det>summary{cursor:pointer;font-weight:800;color:var(--acc2);padding:8px 0}
 .how h4{margin:14px 0 4px;font-size:15px;color:var(--acc2)}
 .how p{margin:0 0 6px;font-size:14px;line-height:1.5;color:var(--txt)}
 nav.tabs button:disabled{opacity:.3;cursor:not-allowed;text-decoration:line-through}
@@ -153,10 +163,16 @@ table.std td{padding:6px 4px;border-bottom:1px solid var(--line)}
 
    DECISIONES SOBRE MUSCULOS Y RANGO GENERAL
    - Un musculo solo puntua con ejercicios cuya contribucion c >= 0.5.
-     Con c >= 0.75 cuenta la puntuacion completa del ejercicio; con c en [0.5,0.75)
-     cuenta puntuacion * 0.9. La puntuacion del musculo es el MAXIMO de esas
-     puntuaciones ponderadas (no el promedio). Si solo hay trabajo con c < 0.5, el
-     musculo queda "Sin rango" (solo trabajo secundario).
+     REGLA DEL MUSCULO: la puntuacion del musculo es el PROMEDIO de sus 2 mejores
+     ejercicios con aporte c >= 0.75 (puntuacion completa de cada uno); si solo hay uno,
+     ese cuenta completo. Si no hay ninguno con c >= 0.75, se usa el mejor ejercicio con
+     c en [0.5,0.75) con puntuacion * 0.9. Con c < 0.5 no cuenta: si solo hay trabajo asi,
+     el musculo queda "Sin rango" (solo trabajo secundario). No se distingue entre
+     ejercicios con estandar real y estimados (est: true): se ordenan por puntuacion y se
+     toman los 2 mejores, sin ponderar. Cada ejercicio usa su mejor e1RM historico, asi que
+     el rango no baja con el tiempo. Ademas cada musculo expone lastDate (sesion mas
+     reciente con un ejercicio que lo trabaje con c >= 0.5) y weeksSince; es solo
+     informativo y no afecta a la puntuacion.
    - Rango general = suma de las puntuaciones de los 12 musculos / 12; un musculo
      sin rango cuenta 0. Hay que entrenar todos los musculos para subirlo.
    - Series efectivas (resumen de exportacion): c >= 0.75 = 1 serie, c en [0.5,0.75) = 0.5.
@@ -360,24 +376,49 @@ var RF = (function () {
     });
     return out;
   }
-  function muscleStats(exStats) {
+  function weeksBetween(a, b) {
+    var pa = a.split('-'), pb = b.split('-');
+    var d = Math.round((new Date(+pb[0], +pb[1] - 1, +pb[2]) - new Date(+pa[0], +pa[1] - 1, +pa[2])) / 864e5);
+    return Math.max(0, Math.floor(d / 7));
+  }
+  function todayStr() { var d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+  function muscleStats(exStats, sessions, ref) {
+    var lastBy = {};
+    (sessions || []).forEach(function (s) {
+      s.exercises.forEach(function (it) {
+        var ex = byId[it.ex]; if (!ex) return;
+        Object.keys(ex.m).forEach(function (k) { if (ex.m[k] >= 0.5 && (!lastBy[k] || s.date > lastBy[k])) lastBy[k] = s.date; });
+      });
+    });
+    ref = ref || todayStr();
     return MUSCLES.map(function (mu) {
-      var items = [], best = null;
+      var items = [];
       all().forEach(function (ex) {
         var c = ex.m[mu.id], st = exStats[ex.id];
         if (!c || !st) return;
         var eff = null;
         if (st.score !== null && c >= 0.5) eff = st.score * (c >= 0.75 ? 1 : 0.9);
-        items.push({ ex: ex, c: c, score: st.score, eff: eff });
-        if (eff !== null && (best === null || eff > best)) best = eff;
+        items.push({ ex: ex, c: c, score: st.score, eff: eff, counts: false });
       });
-      items.sort(function (a, b) { return b.c - a.c || (b.score || 0) - (a.score || 0); });
-      return { id: mu.id, name: mu.name, score: best, items: items, only2: best === null && items.length > 0 };
+      var prim = items.filter(function (i) { return i.c >= 0.75 && i.score !== null; }).sort(function (a, b) { return b.score - a.score; });
+      var score = null;
+      if (prim.length) {
+        var top = prim.slice(0, 2);
+        top.forEach(function (i) { i.counts = true; });
+        score = top.reduce(function (t, i) { return t + i.score; }, 0) / top.length;
+      } else {
+        var sec = items.filter(function (i) { return i.eff !== null; }).sort(function (a, b) { return b.eff - a.eff; })[0];
+        if (sec) { sec.counts = true; score = sec.eff; }
+      }
+      items.sort(function (a, b) { return (b.counts ? 1 : 0) - (a.counts ? 1 : 0) || b.c - a.c || (b.score || 0) - (a.score || 0); });
+      var ld = lastBy[mu.id] || null;
+      return { id: mu.id, name: mu.name, score: score, items: items, only2: score === null && items.length > 0,
+        lastDate: ld, weeksSince: ld ? weeksBetween(ld, ref) : null };
     });
   }
-  function computeAll(sessions, bw, sex) {
+  function computeAll(sessions, bw, sex, ref) {
     var ex = exerciseStats(sessions, bw, sex);
-    var muscles = muscleStats(ex);
+    var muscles = muscleStats(ex, sessions, ref);
     var sum = 0, count = 0;
     muscles.forEach(function (m) { if (m.score !== null) { sum += m.score; count++; } });
     var overall = { count: count, total: MUSCLES.length, score: count ? sum / MUSCLES.length : null };
@@ -399,8 +440,10 @@ var RF = (function () {
     }
     return ups;
   }
-  // Si el mejor e1RM de las series nuevas supera 1.5x el mejor historico previo (con historial), devuelve la serie.
-  function checkJump(sessions, exId, sets, bw, excludeId, side) {
+  // Avisa (devuelve la serie sospechosa) en dos casos: (1) con historial, si el mejor e1RM de las series
+  // nuevas supera 1.5x el mejor historico previo; (2) sin historial previo del ejercicio, si el e1RM supera el
+  // estandar elite (ratio e1RM / peso corporal) o, en cualquier caso, 3x el peso corporal.
+  function checkJump(sessions, exId, sets, bw, excludeId, side, sex) {
     var ex = byId[exId]; if (!ex) return null;
     var prev = 0;
     sessions.forEach(function (s) {
@@ -410,11 +453,19 @@ var RF = (function () {
         e.sets.forEach(function (st) { prev = Math.max(prev, setE1RM(ex, st, sessionBw(s, bw), e.side)); });
       });
     });
-    if (!(prev > 0)) return null;
-    var best = null;
+    var best = null, sd = !!side && !ex.bw;
+    if (prev > 0) {
+      sets.forEach(function (st) {
+        var e = setE1RM(ex, st, bw, side);
+        if (e > prev * 1.5 && (!best || e > best.e)) best = { set: st, e: e, prev: prev, ex: ex, side: sd };
+      });
+      return best;
+    }
+    if (!(+bw > 0)) return null;
+    var std = stdFor(ex, sex || 'H'), lim = 3;
     sets.forEach(function (st) {
-      var e = setE1RM(ex, st, bw, side);
-      if (e > prev * 1.5 && (!best || e > best.e)) best = { set: st, e: e, prev: prev, ex: ex, side: !!side && !ex.bw };
+      var e = setE1RM(ex, st, bw, side), ratio = e / bw;
+      if ((ratio > lim || (std && ratio > std[4])) && (!best || e > best.e)) best = { set: st, e: e, prev: 0, first: true, ratio: ratio, ex: ex, side: sd };
     });
     return best;
   }
@@ -433,7 +484,7 @@ var RF = (function () {
     if (st.rpe) t += ' @RPE ' + st.rpe;
     return t;
   }
-  var LEGEND = 'Los rangos son una escala de 0 a 100 (Hierro, Bronce, Plata, Oro, Platino, Diamante, Leyenda; cada uno con subniveles III, II, I). Se calculan con el 1RM estimado (la carga máxima para 1 repetición) dividido por el peso corporal, comparado con estándares por ejercicio y sexo. El rango de un músculo es el de su mejor ejercicio principal; el general es la suma de los 12 músculos / 12.';
+  var LEGEND = 'Los rangos son una escala de 0 a 100 (Hierro, Bronce, Plata, Oro, Platino, Diamante, Leyenda; cada uno con subniveles III, II, I). Se calculan con el 1RM estimado (la carga máxima para 1 repetición) dividido por el peso corporal, comparado con estándares por ejercicio y sexo. El rango de un músculo es el promedio de sus 2 mejores ejercicios principales (aporte >= 75%; si solo hay uno, ese); el general es la suma de los 12 músculos / 12.';
   var WEEK_NOTE = 'Series efectivas: músculo principal (aporte >= 75%) = 1 serie, secundario (aporte 50-74%) = 0,5 series.';
   // Exporta el entrenamiento de un dia (todas las sesiones de esa fecha) como Markdown + JSON para un entrenador IA.
   // Compara con el historial ANTERIOR a ese dia; rangos calculados con datos hasta el cierre de ese dia.
@@ -886,7 +937,9 @@ var RF = (function () {
       if (!s || !validDate(s.date)) return;
       var bw = num(s.bw) >= 20 && num(s.bw) <= 400 ? num(s.bw) : (st.profile ? st.profile.weight : null); // migracion: sin bw -> el del perfil
       var exs = (Array.isArray(s.exercises) ? s.exercises : []).filter(function (e) { return e && RF.byId[e.ex]; })
-        .map(function (e) { return { ex: e.ex, sets: sanitizeSets(RF.byId[e.ex], e.sets, bw), side: e.side === true && !RF.byId[e.ex].bw }; })
+        .map(function (e) { var o = { ex: e.ex, sets: sanitizeSets(RF.byId[e.ex], e.sets, bw), side: e.side === true && !RF.byId[e.ex].bw };
+          if (typeof e.notes === 'string' && e.notes.trim()) o.notes = e.notes.trim().slice(0, 300);
+          return o; })
         .filter(function (e) { return e.sets.length; });
       if (exs.length) st.sessions.push({ id: String(s.id || uid()), date: s.date, routine: s.routine ? String(s.routine).slice(0, 60) : '', bw: bw, exercises: exs });
     });
@@ -922,10 +975,30 @@ var RF = (function () {
   function load() {
     try { state = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { RF.setCustom([]); state = defaultState(); }
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* sin almacenamiento */ } }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+    catch (e) { showSaveError(); return false; }
+  }
+  // Descarga el estado actual como JSON (sin pasar por localStorage).
+  function downloadState() {
+    var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'rangofit-' + today() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  // Aviso persistente (no desaparece solo) cuando el telefono no deja guardar.
+  function showSaveError() {
+    if (document.getElementById('saveerr')) return;
+    var d = document.createElement('div'); d.id = 'saveerr'; d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:90;background:#2a1520;border:1px solid #ff5c8a;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px #000a;max-width:480px;margin:0 auto';
+    d.innerHTML = '<b>No se pudo guardar en el teléfono</b><div class="mut" style="margin:4px 0 8px;font-size:13px">Tus últimos cambios solo están en memoria y se perderán al cerrar la app. Exporta una copia ahora.</div>' +
+      '<div class="btns two" style="margin:0"><button class="btn ok sm" data-act="err-export">Exportar copia</button><button class="btn sm" data-act="err-close">Cerrar</button></div>';
+    document.body.appendChild(d);
+  }
 
   /* ---------- UI state ---------- */
-  var ui = { tab: 'body', sel: null, rEdit: null, pickCb: null, pending: null, imp: null, dateOk: null };
+  var ui = { open: {}, tab: 'body', sel: null, rEdit: null, pickCb: null, pending: null, imp: null, dateOk: null };
   function computed() {
     var p = state.profile || { weight: 70, sex: 'H' };
     return RF.computeAll(state.sessions, p.weight, p.sex);
@@ -1102,41 +1175,56 @@ var RF = (function () {
   function openHow() {
     var h = '<div class="row"><h3 class="sp">¿Cómo funcionan los rangos?</h3><button class="x" data-act="close" aria-label="Cerrar">✕</button></div>';
     h += '<div class="how">' +
-      '<h4>1RM estimado</h4><p>El 1RM es la carga máxima que levantarías en 1 repetición. No hace falta probarla: se estima con la fórmula de Epley a partir de cada serie: <b>peso × (1 + reps / 30)</b>. Se cuentan como máximo 12 reps, porque con muchas reps la fórmula se dispara. En ejercicios de peso corporal se usa (peso corporal × factor + lastre) en lugar del peso. Con mancuernas, el peso es por mancuerna.</p>' +
-      '<h4>Ratio con tu peso corporal</h4><p>Se divide el 1RM entre tu peso corporal. Un press banca de 100 kg estimado con 80 kg de peso corporal es un ratio de 1,25×. Cada ejercicio tiene cinco estándares (principiante, novato, intermedio, avanzado, élite) distintos para hombre y mujer.</p>' +
-      '<h4>Escala de 0 a 100</h4><p>Tu ratio se convierte en una puntuación de 0 a 100: principiante ≈ 15, novato ≈ 30, intermedio ≈ 50, avanzado ≈ 70, élite ≈ 85, y hasta 100 por encima de la élite.</p>' +
-      '<h4>Los 7 rangos</h4><p>' + RF.RANKS.map(function (r) { return '<span class="pill" style="color:' + r.color + '">' + esc(r.name) + '</span>'; }).join('') + '</p><p>Cada rango tiene 3 subniveles (III, II, I), en total 21 escalones de unos 4,8 puntos.</p>' +
-      '<h4>Rango de un músculo</h4><p>Solo cuentan los ejercicios que lo trabajan de forma principal (aporte de 50% o más). Con aporte de 75% o más vale la puntuación completa del ejercicio; entre 50% y 74% vale el 90%. El músculo toma la <b>mejor</b> de esas puntuaciones. Si solo lo trabajas como apoyo (por ejemplo, hombros con press banca), queda sin rango.</p>' +
-      '<h4>Rango general</h4><p>Es la suma de las puntuaciones de los 12 músculos dividida entre 12. Un músculo sin rango cuenta como 0, así que para subir tu rango general tienes que entrenar todos los músculos.</p>' +
-      '<h4>Rango estimado en máquinas y poleas</h4><p>Cada máquina carga distinto (palancas, poleas, selectores), así que sus estándares son aproximados: el rango de estos ejercicios es <b>estimado</b> y varía según la máquina. Se marcan con "rango estimado · varía según la máquina".</p>' +
-      '<h4>kg por lado</h4><p>En máquinas cargadas por lado, activa "kg por lado" en el ejercicio y anota el peso de un solo lado: el 1RM y el volumen usan el doble (20 kg/lado = 40 kg).</p>' +
-      '<h4>Peso corporal de cada sesión</h4><p>Cada sesión guarda el peso corporal que tenías en el perfil al guardarla y los cálculos de esa sesión usan ese peso.</p></div>' +
+      '<p>Cada serie se convierte en un 1RM estimado (la carga máxima que levantarías en 1 repetición) y se divide entre tu peso corporal. Ese ratio se compara con estándares del ejercicio y da una puntuación de 0 a 100, que se traduce en un rango. El rango de un músculo es el promedio de sus 2 mejores ejercicios principales; el general es la suma de los 12 músculos entre 12.</p>' +
+      '<div class="card" style="margin:10px 0"><b>Ejemplo</b><div class="mut" style="font-size:14px;margin-top:4px">Press banca con 80 kg × 5 reps y 80 kg de peso corporal: 1RM estimado 93 kg, ratio 1,17×, puntuación 47 (Oro III). Si tu press inclinado puntúa 40, el rango de Pecho es el promedio: (47 + 40) / 2 = 43 (Oro III).</div></div>' +
+      '<details class="det"><summary>Detalles</summary>' +
+      '<h4>1RM estimado</h4><p>Fórmula de Epley: <b>peso × (1 + reps / 30)</b>, con un tope de 12 reps (con más, la fórmula se dispara). En peso corporal: (peso corporal × factor + lastre) × (1 + reps / 30).</p>' +
+      '<h4>Ratio y escala de 0 a 100</h4><p>Ratio = 1RM / peso corporal. Cada ejercicio tiene cinco estándares (principiante, novato, intermedio, avanzado, élite), distintos para hombre y mujer, anclados en 15, 30, 50, 70 y 85 puntos; hasta 100 por encima de la élite.</p>' +
+      '<h4>7 rangos × 3 subniveles</h4><p>' + RF.RANKS.map(function (r) { return '<span class="pill" style="color:' + r.color + '">' + esc(r.name) + '</span>'; }).join('') + '</p><p>Cada rango tiene 3 subniveles (III, II, I): 21 escalones de unos 4,8 puntos.</p>' +
+      '<h4>Rango de un músculo</h4><p>Cuentan los ejercicios con aporte de 75% o más: el músculo toma el promedio de sus <b>2 mejores</b> (si solo hay uno, ese). Si no hay ninguno, vale el mejor con aporte de 50% a 74% al 90%. Por debajo de 50% no cuenta. Cada ejercicio usa tu mejor marca histórica, así que el rango no baja con el tiempo.</p>' +
+      '<h4>Rango general</h4><p>Suma de las puntuaciones de los 12 músculos dividida entre 12. Un músculo sin rango cuenta como 0.</p>' +
+      '<h4>kg por lado</h4><p>En máquinas cargadas por lado, activa "kg por lado" y anota el peso de un solo lado: el 1RM y el volumen usan el doble.</p>' +
+      '<h4>Rango estimado en máquinas y poleas</h4><p>Cada máquina carga distinto, así que sus estándares son aproximados: el rango se marca como <b>estimado</b>.</p>' +
+      '<h4>Peso corporal de cada sesión</h4><p>Cada sesión guarda el peso corporal del perfil al guardarla y sus cálculos usan ese peso.</p></details></div>' +
       '<div class="btns"><button class="btn pri" data-act="close">Entendido</button></div>';
     sheet(h);
   }
 
   /* ---------- vista: Cuerpo ---------- */
-  function muscleRow(m) {
-    var ri = m.score === null ? null : RF.rankInfo(m.score);
-    return '<div class="item" data-act="muscle" data-id="' + m.id + '">' + emblem(ri ? ri.rank : null, 36) +
-      '<div class="sp"><div class="nm">' + esc(m.name) + '</div><div class="mut">' + (ri ? esc(ri.label) : (m.only2 ? 'Sin rango · solo trabajo secundario' : 'Sin rango')) + '</div></div>' +
-      '<div class="sc" style="color:' + (ri ? ri.color : 'var(--mut)') + '">' + (ri ? Math.round(m.score) : '–') + '</div></div>';
+  function staleTag(m) {
+    return m.weeksSince !== null && m.weeksSince >= 4 ? 'sin entrenar hace ' + m.weeksSince + ' semanas' : '';
+  }
+  function exRow(e, sz) {
+    var r2 = e.score === null ? null : RF.rankInfo(e.score), ex = RF.byId[e.id];
+    return '<div class="item" data-act="exercise" data-id="' + esc(e.id) + '">' + emblem(r2 ? r2.rank : null, sz || 32) + '<div class="sp"><div class="nm">' + esc(ex.name) + '</div><div class="mut">' + (r2 ? esc(r2.label) : 'Sin estándares') + ' · 1RM ' + fk(e.best) + ' kg' + (ex.est ? ' · rango estimado · varía según la máquina' : '') + '</div></div><div class="sc" style="color:' + (r2 ? r2.color : 'var(--mut)') + '">' + (r2 ? Math.round(e.score) : '–') + '</div></div>';
+  }
+  // Un grupo por musculo (cabecera con su rango) y debajo los ejercicios registrados cuyo musculo principal es ese.
+  function muscleGroup(m, exs) {
+    var ri = m.score === null ? null : RF.rankInfo(m.score), stale = staleTag(m);
+    var sub = (ri ? esc(ri.label) : (m.only2 ? 'Sin rango · solo trabajo secundario' : 'Sin rango')) + (stale ? ' · <span class="stale">' + esc(stale) + '</span>' : '');
+    var h = '<details class="grp" data-m="' + m.id + '"' + (ui.open[m.id] ? ' open' : '') + '><summary>' + emblem(ri ? ri.rank : null, 36) +
+      '<div class="sp"><div class="nm">' + esc(m.name) + '</div><div class="mut">' + sub + '</div></div>' +
+      '<div class="sc" style="color:' + (ri ? ri.color : 'var(--mut)') + '">' + (ri ? Math.round(m.score) : '–') + '</div></summary>';
+    h += '<div class="grpbody">' + exs.map(function (e) { return exRow(e, 28); }).join('') +
+      '<div class="grpmore"><button class="lnk" data-act="muscle" data-id="' + m.id + '">Ver detalle de ' + esc(m.name) + '</button></div></div></details>';
+    return h;
   }
   function musclePanel(c) {
     var m = c.muscles.filter(function (x) { return x.id === ui.sel; })[0];
     if (!m) return '<div class="card mut" style="text-align:center">Toca un músculo de la silueta (o de la lista) para ver su rango.</div>';
-    var ri = m.score === null ? null : RF.rankInfo(m.score);
+    var ri = m.score === null ? null : RF.rankInfo(m.score), stale = staleTag(m);
     var h = '<div class="card"><div class="big">' + emblem(ri ? ri.rank : null, 64) + '<div class="sp"><div class="t1" style="' + (ri ? 'color:' + ri.color : '') + '">' + esc(m.name) + '</div>' +
-      '<div>' + (ri ? esc(ri.label) + ' · ' + Math.round(m.score) + '/100' : 'Sin rango' + (m.only2 ? ' · solo trabajo secundario' : '')) + '</div></div></div>';
+      '<div>' + (ri ? esc(ri.label) + ' · ' + Math.round(m.score) + '/100' : 'Sin rango' + (m.only2 ? ' · solo trabajo secundario' : '')) + '</div>' +
+      (stale ? '<div class="mut stale">' + esc(stale) + '</div>' : '') + '</div></div>';
     if (ri) h += '<div style="margin-top:10px">' + bar(ri.frac, ri.color) + '</div><div class="mut" style="margin-top:4px">' + (ri.next ? 'Siguiente: ' + esc(ri.next) : 'Rango máximo') + '</div>';
-    h += '<h2 style="margin-top:14px">Ejercicios que lo alimentan</h2>';
-    if (m.items.length) {
-      h += m.items.map(function (i) {
-        var r2 = i.score === null ? null : RF.rankInfo(i.score);
-        var cnt = i.c >= 0.5 ? '' : ' · no cuenta (menos de 50%)';
-        return '<div class="item" data-act="exercise" data-id="' + esc(i.ex.id) + '"><div class="sp"><div class="nm">' + esc(i.ex.name) + '</div><div class="mut">Aporte ' + Math.round(i.c * 100) + '% · ' + (r2 ? esc(r2.label) : 'sin estándares') + (i.ex.est ? ' · rango estimado · varía según la máquina' : '') + esc(cnt) + '</div></div><div class="sc" style="color:' + (r2 ? r2.color : 'var(--mut)') + '">' + (r2 ? Math.round(i.score) : '–') + '</div></div>';
-      }).join('');
+    function line(i) {
+      var r2 = i.score === null ? null : RF.rankInfo(i.score);
+      var tag = i.counts ? ' · <b style="color:var(--acc2)">cuenta para el rango</b>' : (i.c >= 0.5 ? '' : ' · no cuenta (menos de 50%)');
+      return '<div class="item" data-act="exercise" data-id="' + esc(i.ex.id) + '"><div class="sp"><div class="nm">' + esc(i.ex.name) + '</div><div class="mut">Aporte ' + Math.round(i.c * 100) + '% · ' + (r2 ? esc(r2.label) + ' (' + Math.round(i.score) + ')' : 'sin estándares') + (i.ex.est ? ' · rango estimado · varía según la máquina' : '') + tag + '</div></div></div>';
     }
+    var cnt = m.items.filter(function (i) { return i.counts; }), rest = m.items.filter(function (i) { return !i.counts; });
+    if (cnt.length) h += '<h2 style="margin-top:14px">Cuentan para el rango</h2>' + cnt.map(line).join('');
+    if (rest.length) h += '<h2 style="margin-top:14px">' + (cnt.length ? 'Otros que lo trabajan' : 'Ejercicios que lo trabajan') + '</h2>' + rest.map(line).join('');
     if (!ri) {
       var sugg = RF.CATALOG.filter(function (e) { return e.m[m.id] >= 0.5; }).slice(0, 5);
       h += '<div class="mut" style="margin-top:6px">Para obtener rango registra alguno de estos ejercicios:</div>' + sugg.map(function (e) { return '<span class="pill">' + esc(e.name) + '</span>'; }).join('');
@@ -1169,14 +1257,15 @@ var RF = (function () {
     }
     h += '<div class="btns"><button class="btn" data-act="how">¿Cómo funcionan los rangos?</button></div>';
     var sorted = c.muscles.slice().sort(function (a, b) { return (b.score === null ? -1 : b.score) - (a.score === null ? -1 : a.score); });
-    h += '<h2>Músculos</h2><div class="card">' + sorted.map(muscleRow).join('') + '</div>';
-    var exs = Object.keys(c.ex).map(function (k) { return c.ex[k]; }).sort(function (a, b) { return (b.score === null ? -1 : b.score) - (a.score === null ? -1 : a.score); });
-    if (exs.length) {
-      h += '<h2>Mis ejercicios</h2><div class="card">' + exs.map(function (e) {
-        var r2 = e.score === null ? null : RF.rankInfo(e.score), ex = RF.byId[e.id];
-        return '<div class="item" data-act="exercise" data-id="' + esc(e.id) + '">' + emblem(r2 ? r2.rank : null, 32) + '<div class="sp"><div class="nm">' + esc(ex.name) + '</div><div class="mut">' + (r2 ? esc(r2.label) : 'Sin estándares') + ' · 1RM ' + fk(e.best) + ' kg' + (ex.est ? ' · rango estimado · varía según la máquina' : '') + '</div></div><div class="sc" style="color:' + (r2 ? r2.color : 'var(--mut)') + '">' + (r2 ? Math.round(e.score) : '–') + '</div></div>';
-      }).join('') + '</div>';
-    }
+    // Musculo principal de cada ejercicio = el de mayor aporte.
+    var byMain = {};
+    Object.keys(c.ex).forEach(function (k) {
+      var ex = RF.byId[k], main = null;
+      Object.keys(ex.m).forEach(function (mu) { if (main === null || ex.m[mu] > ex.m[main]) main = mu; });
+      (byMain[main] || (byMain[main] = [])).push(c.ex[k]);
+    });
+    Object.keys(byMain).forEach(function (k) { byMain[k].sort(function (a, b) { return (b.score === null ? -1 : b.score) - (a.score === null ? -1 : a.score); }); });
+    h += '<h2>Músculos y ejercicios</h2><div class="card">' + sorted.map(function (m) { return muscleGroup(m, byMain[m.id] || []); }).join('') + '</div>';
     return h;
   }
 
@@ -1258,9 +1347,31 @@ var RF = (function () {
   function setLabel(ex, w, r, side) {
     return (ex.bw ? (w ? 'lastre ' + fk(w) + ' kg' : 'peso corporal') : fk(w) + (side ? ' kg/lado' : ' kg')) + ' × ' + r;
   }
-  function saveSession() {
+  // Series con peso o reps escritos por el usuario (valor real, no placeholder) pero sin marcar con check.
+  function unmarkedSets(d) {
+    var n = 0, names = [];
+    d.items.forEach(function (it) {
+      var k = it.sets.filter(function (s) { return !s.done && (String(s.w).trim() !== '' || String(s.r).trim() !== ''); }).length;
+      if (k) { n += k; names.push(RF.byId[it.ex].name); }
+    });
+    return { n: n, names: names };
+  }
+  function markUnmarked() {
+    var d = state.draft; if (!d) return;
+    d.items.forEach(function (it) { it.sets.forEach(function (s) { if (!s.done && (String(s.w).trim() !== '' || String(s.r).trim() !== '')) s.done = true; }); });
+    save();
+  }
+  function saveSession(skipUnmarked) {
     var d = state.draft; if (!d) return;
     if (!validDate(d.date)) { toast('Fecha no válida'); return; }
+    if (!skipUnmarked) {
+      var um = unmarkedSets(d);
+      if (um.n) {
+        sheet('<h3>Series sin marcar</h3><p class="mut" style="font-size:15px">Tienes ' + um.n + (um.n === 1 ? ' serie' : ' series') + ' con datos sin marcar (' + esc(um.names.join(', ')) + '). ¿Incluirlas?</p>' +
+          '<div class="btns"><button class="btn pri" data-act="um-inc">Incluirlas</button><button class="btn dan" data-act="um-disc">Descartarlas</button><button class="btn" data-act="close">Volver</button></div>', true);
+        return;
+      }
+    }
     var p = state.profile, exercises = [], bad = '';
     d.items.forEach(function (it) {
       var ex = RF.byId[it.ex], sets = [];
@@ -1272,17 +1383,25 @@ var RF = (function () {
         if (rp >= 1 && rp <= 10) o.rpe = rp;
         sets.push(o);
       });
-      if (sets.length) exercises.push({ ex: it.ex, sets: sets, side: !!it.side && !ex.bw });
+      if (sets.length) {
+        var eo = { ex: it.ex, sets: sets, side: !!it.side && !ex.bw };
+        if (it.notes && String(it.notes).trim()) eo.notes = String(it.notes).trim().slice(0, 300);
+        exercises.push(eo);
+      }
     });
     if (bad) { toast('Revisa las series de ' + bad + ': peso y reps válidos (máx. 100 reps)'); return; }
     if (!exercises.length) { toast('Marca con ✓ las series que has hecho'); return; }
     var warn = null;
     exercises.forEach(function (e) {
-      var j = RF.checkJump(state.sessions, e.ex, e.sets, p.weight, d.editId, e.side);
+      var j = RF.checkJump(state.sessions, e.ex, e.sets, p.weight, d.editId, e.side, p.sex);
       if (j && (!warn || j.e > warn.e)) warn = j;
     });
     if (warn) {
-      confirmBox(setLabel(warn.ex, warn.set.w, warn.set.r, warn.side) + ' en ' + warn.ex.name + ' supera en más de 1,5 veces tu mejor marca anterior (1RM estimado ' + fk(warn.e) + ' kg frente a ' + fk(warn.prev) + ' kg). ¿Es correcto?', 'Guardar igual', function () { commitSession(d, exercises); });
+      var ser = 'La serie ' + setLabel(warn.ex, warn.set.w, warn.set.r, warn.side) + ' en ' + warn.ex.name;
+      confirmBox(warn.first
+        ? ser + ' da un 1RM estimado de ' + fk(warn.e) + ' kg (' + warn.ratio.toFixed(2).replace('.', ',') + '× tu peso corporal), muy alto para un primer registro de este ejercicio. ¿Es correcto?'
+        : ser + ' supera en más de 1,5 veces tu mejor marca anterior (1RM estimado ' + fk(warn.e) + ' kg frente a ' + fk(warn.prev) + ' kg). ¿Es correcto?',
+        'Guardar igual', function () { commitSession(d, exercises); });
       return;
     }
     commitSession(d, exercises);
@@ -1294,17 +1413,20 @@ var RF = (function () {
     }
     if (!edited) state.sessions.push({ id: uid(), date: d.date, routine: d.routine || '', bw: state.profile.weight, exercises: exercises });
     state.sessions.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-    ui.lastSaved = d.date;
-    state.draft = null; save();
+    state.draft = null;
+    var ok = save();
+    ui.lastSaved = ok ? d.date : null;
+    // "antes" ya contiene la version previa de la sesion editada, asi que re-guardarla sin mejora real no da subidas.
     var ups = RF.levelUps(before, computed());
     ui.tab = d.editId ? 'history' : 'train'; render(); window.scrollTo(0, 0);
+    if (!ok) return; // el aviso persistente de error ya se muestra
     if (ups.length) showLevelUps(ups); else toast(edited ? 'Cambios guardados' : 'Sesión guardada');
   }
   function editSession(id) {
     var s = state.sessions.filter(function (x) { return x.id === id; })[0]; if (!s) return;
     function go() {
       state.draft = { date: s.date, routine: s.routine || '', editId: s.id, items: s.exercises.map(function (e) {
-        return { ex: e.ex, notes: '', rpe: '', showRpe: e.sets.some(function (x) { return x.rpe; }), side: !!e.side, sets: e.sets.map(function (x) {
+        return { ex: e.ex, notes: e.notes || '', rpe: '', showRpe: e.sets.some(function (x) { return x.rpe; }), side: !!e.side, sets: e.sets.map(function (x) {
           return { w: String(x.w), r: String(x.r), rpe: x.rpe ? String(x.rpe) : '', done: true, pw: '', pr: '' };
         }) };
       }) };
@@ -1611,11 +1733,7 @@ var RF = (function () {
   function exportData() {
     try {
       state.lastBackup = today(); save();
-      var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'rangofit-' + today() + '.json';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      downloadState();
       render(); toast('Copia guardada');
     } catch (e) { toast('No se pudo exportar'); }
   }
@@ -1667,7 +1785,7 @@ var RF = (function () {
       case 'close': closeSheet(); break;
       case 'confirm-yes': var fn = ui.pending; closeSheet(); if (fn) fn(); break;
       case 'tab': ui.rEdit = null; go(id); break;
-      case 'muscle': ui.sel = ui.sel === id && ui.tab === 'body' && !el.closest('.item') ? null : id; render(); if (el.closest('.item')) window.scrollTo(0, 0); break;
+      case 'muscle': ui.sel = ui.sel === id && ui.tab === 'body' && !el.closest('.item, .grp') ? null : id; render(); if (el.closest('.item, .grp')) window.scrollTo(0, 0); break;
       case 'exercise': openExercise(id); break;
       case 'how': openHow(); break;
       case 'first-train': go('train'); break;
@@ -1697,6 +1815,10 @@ var RF = (function () {
       case 'discard': confirmBox('Se perderá el entrenamiento en curso.', 'Descartar', function () { state.draft = null; save(); closeSheet(); render(); }); break;
       case 'edit-cancel': confirmBox('Se descartarán los cambios de esta sesión.', 'Descartar cambios', function () { state.draft = null; save(); closeSheet(); ui.tab = 'history'; render(); }); break;
       case 'save-session': saveSession(); break;
+      case 'um-inc': closeSheet(); markUnmarked(); saveSession(true); break;
+      case 'um-disc': closeSheet(); saveSession(true); break;
+      case 'err-export': try { downloadState(); } catch (e) { toast('No se pudo exportar'); } break;
+      case 'err-close': var eb = document.getElementById('saveerr'); if (eb) eb.remove(); break;
       case 'routine-new': ui.rEdit = { id: null, name: '', items: [] }; render(); break;
       case 'routine-edit': var r = state.routines.filter(function (x) { return x.id === id; })[0];
         if (r) { ui.rEdit = { id: r.id, name: r.name, items: r.items.map(function (q) { return { ex: q.ex, series: String(q.series), reps: q.reps, w: q.w == null ? '' : String(q.w), rpe: q.rpe, notes: q.notes || '', side: !!q.side }; }) }; render(); } break;
@@ -1760,6 +1882,9 @@ var RF = (function () {
   load();
   fixDraftDate();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* sin soporte */ }
+  document.addEventListener('toggle', function (ev) {
+    var t = ev.target; if (t && t.classList && t.classList.contains('grp')) ui.open[t.dataset.m] = t.open;
+  }, true);
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('submit', onSubmit);
