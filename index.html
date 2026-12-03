@@ -151,6 +151,41 @@ body.has-timer .toast{bottom:calc(var(--nav) + 110px + env(safe-area-inset-botto
 .wk b{display:block;font-size:22px;font-weight:900}
 .wk span{display:block;font-size:12px;color:var(--mut)}
 .chk span.t{font-weight:500}
+.hoy{border-color:var(--acc2)}
+#gym{display:none}
+body.gym #gym{display:block;position:fixed;inset:0;z-index:25;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+body.gym .tmr{bottom:auto;top:calc(env(safe-area-inset-top) + 6px)}
+body.gym .gchip.gno{color:#ffb84d;border-color:#ffb84d}body.gym .gchip.gok{color:var(--acc2);border-color:var(--acc2)}
+body.gym .toast{bottom:calc(20px + env(safe-area-inset-bottom))}
+body.gym.has-timer .toast{bottom:calc(20px + env(safe-area-inset-bottom))}
+.gym-in{max-width:480px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+body.gym.has-timer .gym-in{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.gym-top{display:flex;align-items:center;gap:10px;min-height:48px}
+.gexit{background:none;border:1px solid var(--line);border-radius:12px;color:var(--txt);font-weight:700;font-size:15px;min-height:44px;padding:0 12px;cursor:pointer}
+.gdots{flex:1;display:flex;gap:2px;min-width:0}
+.gdot{flex:1;min-width:10px;height:44px;background:none;border:0;padding:0;position:relative;cursor:pointer}
+.gdot::after{content:'';position:absolute;left:2px;right:2px;top:17px;height:10px;border-radius:99px;background:var(--line)}
+.gdot.ok::after{background:var(--acc2)}
+.gdot.cur::after{box-shadow:0 0 0 2px #fff}
+h1.gname{font-size:27px;line-height:1.15;margin:8px 0 2px;cursor:pointer}
+.gnotes{background:#10182c;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mut);margin:6px 0;max-height:5.6em;overflow:auto}
+.gser{font-size:20px;font-weight:900;margin-top:10px}
+.gchips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.gchip{min-width:52px;min-height:48px;border-radius:14px;border:1px solid var(--line);background:#0e1322;color:var(--txt);font-weight:800;font-size:17px;cursor:pointer;padding:0 8px}
+.gchip.cur{border-color:var(--acc);background:#1a1740}
+.gchip.done{color:var(--acc2);border-color:var(--acc2)}
+.gchip.gno{color:#ffb84d;border-color:#ffb84d}
+.gchip.sm{min-width:48px;min-height:40px;font-size:15px}
+.gstepsel{display:flex;gap:6px;align-items:center;margin:6px 0 12px}
+.glab{color:var(--mut);font-size:14px;margin:4px 0 6px;font-weight:700}
+.grow{display:grid;grid-template-columns:84px 1fr 84px;gap:8px}
+.gstep{min-height:80px;font-size:42px;font-weight:900;border-radius:18px;border:1px solid var(--line);background:var(--card2);color:#fff;cursor:pointer;padding:0;line-height:1}
+.gstep:active{transform:scale(.96)}
+#gym input.gnum{min-height:80px;font-size:46px;font-weight:900;text-align:center;border-radius:18px;padding:0 4px;min-width:0}
+.gbig{width:100%;min-height:96px;border-radius:22px;border:0;font-size:26px;font-weight:900;background:linear-gradient(90deg,#10b98a,var(--acc2));color:#04241b;cursor:pointer;margin:16px 0 12px}
+.gbig.on{background:var(--card2);color:var(--acc2);border:2px solid var(--acc2);font-size:18px}
+.gnav{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gnav .btn:disabled{opacity:.35}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @keyframes up{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
 @keyframes pop{0%{transform:scale(.2) rotate(-20deg);opacity:0}100%{transform:none;opacity:1}}
@@ -164,6 +199,7 @@ body.has-timer .toast{bottom:calc(var(--nav) + 110px + env(safe-area-inset-botto
 </div>
 <div id="layer"></div>
 <div id="timer"></div>
+<div id="gym"></div>
 
 <script>
 /* ==========================================================================
@@ -530,19 +566,46 @@ var RF = (function () {
     if (n.notes) p.push('nota: ' + n.notes);
     return p.join(' · ') || 'sin cambios numéricos';
   }
-  // Bloque de instrucciones para que la IA termine su respuesta con el JSON de la proxima sesion.
-  function coachInstructions(routineName, exName, exSide, exW, multi) {
+  // Entrada de ejemplo (una rutina) del bloque proxima_sesion.
+  function coachEntryTpl(routineName, exName, exSide, exW) {
     var w = exW > 0 ? r1(exW) : 22.5;
-    var tpl = '{"proxima_sesion":{"rutina":' + (routineName ? JSON.stringify(routineName) : 'null') + ',"comentario":"resumen breve para recordar (1-3 frases)","ejercicios":[{"ejercicio":' +
-      JSON.stringify(exName || 'Press de pecho en máquina') + ',"meta":{"peso":' + w + ',"reps":[8,8,8,8]},"por_lado":' + (exSide ? 'true' : 'false') + ',"descanso":"2-3 min","notas":"técnica breve"}]}}';
-    return 'Comenta libremente cómo fue la sesión (puntos fuertes y aspectos a mejorar) y sugiere qué hacer la PRÓXIMA vez que haga ESA MISMA rutina (día).\n' +
+    return '{"rutina":' + (routineName ? JSON.stringify(routineName) : 'null') + ',"comentario":"resumen breve para recordar (1-3 frases)","ejercicios":[{"ejercicio":' +
+      JSON.stringify(exName || 'Press de pecho en máquina') + ',"meta":{"peso":' + w + ',"reps":[8,8,8,8]},"por_lado":' + (exSide ? 'true' : 'false') + ',"descanso":"2-3 min","notas":"técnica breve"}]}';
+  }
+  // Bloque de instrucciones para que la IA termine su respuesta con el JSON de la proxima sesion.
+  // week (opcional): [{routine, ex, side, w}] = una entrada de proxima_sesion por rutina de la semana.
+  function coachInstructions(routineName, exName, exSide, exW, multi, week) {
+    var wk = Array.isArray(week) && week.length ? week : null;
+    var tpl = wk ? '{"proxima_sesion":[' + wk.map(function (x) { return coachEntryTpl(x.routine, x.ex, x.side, x.w); }).join(',') + ']}'
+      : '{"proxima_sesion":' + coachEntryTpl(routineName, exName, exSide, exW) + '}';
+    return (wk ? 'Comenta libremente cómo fue la semana (puntos fuertes y aspectos a mejorar) y sugiere qué hacer la PRÓXIMA vez que haga CADA UNA de las rutinas de la semana.\n'
+        : 'Comenta libremente cómo fue la sesión (puntos fuertes y aspectos a mejorar) y sugiere qué hacer la PRÓXIMA vez que haga ESA MISMA rutina (día).\n') +
       'Regla de doble progresión según la META de cada ejercicio (línea "Meta: … → hecho: …" del resumen): si la meta se cumplió (✅ meta cumplida), SUBE el peso (un incremento razonable para ese tipo de máquina o ejercicio) y fija la nueva meta; si no se cumplió, MANTÉN el peso y la meta (o ajústala si se quedó demasiado lejos).\n' +
       'TERMINA tu respuesta con un único bloque ```json con exactamente este formato (valores de ejemplo: sustitúyelos por tus sugerencias; usa los nombres de ejercicio tal como aparecen en el resumen). ' +
+      (wk ? '"proxima_sesion" es una LISTA con una entrada por rutina (el campo "rutina" lleva el nombre exacto de cada una). ' : '') +
       'Por cada ejercicio incluye "meta": {"peso": kg, "reps": [reps de cada serie]} (una cifra de reps por serie, p. ej. [8,8,8,8] son 4 series de 8). ' +
       '"por_lado", "descanso" y "notas" son opcionales y puedes omitir los ejercicios que no cambien; el peso va en kg (por lado si "por_lado" es true, por mancuerna en mancuernas); "descanso" puede ser texto ("2-3 min") o segundos; ' +
       '"notas" son consejos breves de técnica o ejecución (sin metas ni pesos).\n' +
       '```json\n' + tpl + '\n```\n' +
-      (routineName ? (multi ? 'Ese día hubo varias rutinas: usa en "rutina" la que corresponda a tus sugerencias.' : 'En "rutina" va el nombre exacto de la rutina: ' + routineName + '.') : 'Esta sesión no vino de una rutina guardada: deja "rutina": null.');
+      (wk ? 'Rutinas de la semana: ' + wk.map(function (x) { return x.routine; }).filter(Boolean).join(', ') + '.' :
+      routineName ? (multi ? 'Ese día hubo varias rutinas: usa en "rutina" la que corresponda a tus sugerencias.' : 'En "rutina" va el nombre exacto de la rutina: ' + routineName + '.') : 'Esta sesión no vino de una rutina guardada: deja "rutina": null.');
+  }
+  // Series efectivas (principal = 1, secundario = 0,5) y volumen atribuido igual por musculo, de las sesiones con fecha en [from, to].
+  function muscleLoad(sessions, from, to, bwFallback) {
+    var eff = {}, vol = {};
+    sessions.forEach(function (s) {
+      if (s.date < from || s.date > to) return;
+      var sb = sessionBw(s, bwFallback);
+      s.exercises.forEach(function (it) {
+        var ex = byId[it.ex]; if (!ex) return;
+        var v = 0; it.sets.forEach(function (st) { v += setVolume(ex, st, sb, it.side); });
+        Object.keys(ex.m).forEach(function (k) {
+          var c = ex.m[k], f = c >= 0.75 ? 1 : (c >= 0.5 ? 0.5 : 0);
+          if (f) { eff[k] = (eff[k] || 0) + f * it.sets.length; vol[k] = (vol[k] || 0) + f * v; }
+        });
+      });
+    });
+    return { eff: eff, vol: vol };
   }
   // Exporta el entrenamiento de un dia (todas las sesiones de esa fecha) como Markdown + JSON para un entrenador IA.
   // Compara con el historial ANTERIOR a ese dia; rangos calculados con datos hasta el cierre de ese dia.
@@ -612,20 +675,12 @@ var RF = (function () {
       return { musculo: m.name, rango: m.score === null ? 'Sin rango' : rankInfo(m.score).label, puntuacion: m.score === null ? null : Math.round(m.score) };
     });
     // Series efectivas por musculo y frecuencia (ventana de 7 y 28 dias terminando en `date`)
-    var w7 = addDays(date, -6), w28 = addDays(date, -27), eff = {}, d7 = {}, d28 = {};
+    var w7 = addDays(date, -6), w28 = addDays(date, -27), d7 = {}, d28 = {};
     upto.forEach(function (s) {
       if (s.date >= w28) d28[s.date] = 1;
-      if (s.date >= w7) {
-        d7[s.date] = 1;
-        s.exercises.forEach(function (it) {
-          var ex = byId[it.ex]; if (!ex) return;
-          Object.keys(ex.m).forEach(function (k) {
-            var c = ex.m[k], f = c >= 0.75 ? 1 : (c >= 0.5 ? 0.5 : 0);
-            if (f) eff[k] = (eff[k] || 0) + f * it.sets.length;
-          });
-        });
-      }
+      if (s.date >= w7) d7[s.date] = 1;
     });
+    var eff = muscleLoad(upto, w7, date, p.weight).eff;
     var effList = MUSCLES.filter(function (m) { return eff[m.id]; }).map(function (m) { return { musculo: m.name, series: eff[m.id] }; })
       .sort(function (a, b) { return b.series - a.series; });
     var ups = levelUps(cb, ca).map(function (u) { return { en: u.name, nuevo_rango: u.info.label, primera_vez: u.first }; });
@@ -705,6 +760,117 @@ var RF = (function () {
     if (wantCoach) {
       var f0 = order.length ? byId[order[0]] : null, f0sets = order.length ? map[order[0]] : [];
       var ins = coachInstructions(routines.length ? routines[0] : null, f0 ? f0.name : null, !!(f0sets.length && f0sets[0].side), f0sets.length ? f0sets[f0sets.length - 1].w : 0, routines.length > 1);
+      obj.instrucciones_respuesta = ins;
+      L.push(''); L.push('## Instrucciones para tu respuesta'); L.push(ins);
+    }
+    return { md: L.join('\n') + '\n', json: JSON.stringify(obj, null, 2), obj: obj };
+  }
+
+  // Exportacion semanal (lunes-domingo de `date`). Reutiliza buildExport (un resumen por dia, sin instrucciones) y weekStats;
+  // compara series efectivas y volumen por musculo con la semana anterior.
+  function buildWeekExport(data, date, note, opts) {
+    var p = data && data.profile; if (!p) return null;
+    var rs = data.resets || {}, wantCoach = !opts || opts.coach !== false;
+    var ws = weekStart(date), we = addDays(ws, 6), ps = addDays(ws, -7), pe = addDays(ws, -1);
+    var sorted = data.sessions.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var inW = sorted.filter(function (s) { return s.date >= ws && s.date <= we; });
+    if (!inW.length) return null;
+    var days = [], dayR = [], routines = [];
+    inW.forEach(function (s) { if (days.indexOf(s.date) < 0) days.push(s.date); if (s.routine && routines.indexOf(s.routine) < 0) routines.push(s.routine); });
+    days.forEach(function (d) { dayR.push(buildExport(data, d, '', { coach: false })); });
+    var wk = weekStats(sorted, ws, p.weight, rs);
+    var wdName = function (d) { return new Date(d + 'T00:00:00').toLocaleDateString('es', { weekday: 'long' }); };
+    var sesiones = inW.map(function (s) { return { fecha: s.date, dia: wdName(s.date), rutina: s.routine || null, ejercicios: s.exercises.length }; });
+    var order = [], byEx = {}, metaN = 0, metaOk = 0, prList = [];
+    dayR.forEach(function (r, di) {
+      r.obj.ejercicios.forEach(function (e) {
+        var ex = byId[e.id], best = null;
+        e.series.forEach(function (x) { if (!best || x.e1rm_kg > best.e1rm_kg) best = x; });
+        if (!byEx[e.id]) { byEx[e.id] = { id: e.id, nombre: e.nombre, equipo: e.equipo, sesiones: [] }; order.push(e.id); }
+        var o = { fecha: days[di], mejor_serie: best ? fmtSet(ex, { w: best.peso_kg, r: best.reps, rpe: best.rpe }, !!e.por_lado) : null, mejor_1rm_kg: e.mejor_1rm_kg, pr: e.pr, volumen_kg: e.volumen_kg };
+        if (e.meta) {
+          o.meta = e.meta; o.meta_texto = fmtGoal({ w: e.meta.peso, reps: e.meta.reps }, !!e.meta.por_lado);
+          o.meta_cumplida = e.meta_cumplida; o.series_cumplidas = e.series_cumplidas; metaN++; if (e.meta_cumplida) metaOk++;
+        }
+        byEx[e.id].sesiones.push(o);
+        if (e.pr) prList.push({ fecha: days[di], ejercicio: e.nombre, delta_1rm_kg: e.delta_kg });
+      });
+    });
+    var cur = muscleLoad(sorted, ws, we, p.weight), prv = muscleLoad(sorted, ps, pe, p.weight);
+    var musc = MUSCLES.filter(function (m) { return cur.eff[m.id] || prv.eff[m.id]; }).map(function (m) {
+      return { musculo: m.name, series_efectivas: cur.eff[m.id] || 0, series_efectivas_semana_anterior: prv.eff[m.id] || 0,
+        volumen_kg: Math.round(cur.vol[m.id] || 0), volumen_semana_anterior_kg: Math.round(prv.vol[m.id] || 0) };
+    }).sort(function (a, b) { return b.series_efectivas - a.series_efectivas; });
+    var dayBw = sessionBw(inW[inW.length - 1], p.weight), bwNow = bwOn(data.bwLog, we, dayBw), bwPast = bwOn(data.bwLog, addDays(we, -28), null);
+    var bwInfo = { actual_kg: r1(bwNow || dayBw), hace_4_semanas_kg: bwPast ? r1(bwPast) : null, tendencia_kg: bwPast ? r1((bwNow || dayBw) - bwPast) : null };
+    var cb = computeAll(sorted.filter(function (s) { return s.date < ws; }), p.weight, p.sex, undefined, rs);
+    var ca = computeAll(sorted.filter(function (s) { return s.date <= we; }), p.weight, p.sex, undefined, rs);
+    var ups = levelUps(cb, ca).map(function (u) { return { en: u.name, nuevo_rango: u.info.label, primera_vez: u.first }; });
+    var gen = ca.overall.score === null ? null : rankInfo(ca.overall.score).label;
+    var sugs = [];
+    dayR.forEach(function (r, di) {
+      (r.obj.sugerencia_aplicada || []).forEach(function (sa) {
+        var n = sa.ejercicios.filter(function (x) { return x.hecho !== 'no realizado'; }).length;
+        sugs.push({ fecha: days[di], rutina: sa.rutina, fecha_sugerencia: sa.fecha_sugerencia, comentario: sa.comentario, ejercicios_sugeridos: sa.ejercicios.length, ejercicios_realizados: n, ejercicios: sa.ejercicios });
+      });
+    });
+    note = String(note || '').trim();
+    var goal = p.goal ? String(p.goal) : null;
+    var exList = order.map(function (id) { return byEx[id]; });
+    var obj = {
+      app: 'Rango Fit', tipo: 'resumen_semanal', semana: { desde: ws, hasta: we },
+      perfil: { sexo: p.sex === 'M' ? 'Mujer' : 'Hombre', peso_corporal: bwInfo, edad: p.age || null, objetivo: goal },
+      notas: ['Los pesos en ejercicios con mancuernas son por mancuerna.', 'Series "kg/lado" (por_lado): el peso es por lado de la máquina; el 1RM y el volumen usan el doble.', LEGEND],
+      sesiones: sesiones, ejercicios: exList,
+      resumen: { sesiones: wk.sessions, volumen_total_kg: Math.round(wk.vol), volumen_semana_anterior_kg: Math.round(wk.volPrev), variacion_volumen_pct: wk.volPct === null ? null : r1(wk.volPct),
+        prs: wk.prs, metas_cumplidas: metaN ? { cumplidas: metaOk, ejercicios_con_meta: metaN } : null,
+        por_musculo: musc, por_musculo_nota: WEEK_NOTE + ' El volumen por músculo se reparte igual (1 principal, 0,5 secundario).',
+        peso_corporal: bwInfo, cambios_de_rango: ups, rango_general: gen ? { rango: gen, puntuacion: Math.round(ca.overall.score), musculos_con_rango: ca.overall.count + '/' + ca.overall.total } : null },
+      records: prList, sugerencias_del_entrenador: sugs, pregunta_para_el_entrenador: note || null
+    };
+    var L = [];
+    L.push('# Resumen semanal ' + ws + ' a ' + we + ' (lunes-domingo)');
+    L.push('Datos de la app Rango Fit. 1RM estimado con Epley (peso x (1 + reps/30), con un máximo de 12 reps); en peso corporal incluye el peso del cuerpo. Volumen = suma de carga x reps.');
+    L.push('Nota: los pesos en ejercicios con mancuernas son por mancuerna. Las series en "kg/lado" son por lado de la máquina (el 1RM y el volumen usan el doble). ' + LEGEND);
+    L.push('');
+    L.push('- Atleta: ' + obj.perfil.sexo + (p.age ? ', ' + p.age + ' años' : '') + (goal ? '. Objetivo: ' + goal : ''));
+    L.push('- Peso corporal: ' + bwInfo.actual_kg + ' kg' + (bwInfo.hace_4_semanas_kg === null ? ' (sin registro de hace 4 semanas)' : ' (hace 4 semanas: ' + bwInfo.hace_4_semanas_kg + ' kg; tendencia ' + (bwInfo.tendencia_kg > 0 ? '+' : '') + bwInfo.tendencia_kg + ' kg)'));
+    L.push('');
+    L.push('## Sesiones de la semana');
+    sesiones.forEach(function (s) { L.push('- ' + s.fecha + ' (' + s.dia + '): ' + (s.rutina || 'sin rutina') + ', ' + s.ejercicios + ' ejercicios'); });
+    L.push('');
+    L.push('## Ejercicios (mejor serie y meta en cada sesión)');
+    exList.forEach(function (e) {
+      L.push('- ' + e.nombre + ' (' + e.equipo + ')');
+      e.sesiones.forEach(function (x) {
+        L.push('  - ' + x.fecha + ': mejor serie ' + x.mejor_serie + (x.pr ? ' · PR' : '') +
+          (x.meta ? ' · Meta: ' + x.meta_texto + ' → ' + (x.meta_cumplida ? '✅ cumplida' : 'no cumplida') + ' (' + x.series_cumplidas + ')' : ''));
+      });
+    });
+    L.push('');
+    L.push('## Resumen');
+    L.push('- Sesiones: ' + wk.sessions + '; volumen total: ' + obj.resumen.volumen_total_kg + ' kg' + (wk.volPct === null ? ' (sin semana anterior para comparar)' : ' (' + (wk.volPct >= 0 ? '+' : '') + obj.resumen.variacion_volumen_pct + '% vs ' + obj.resumen.volumen_semana_anterior_kg + ' kg la semana anterior)'));
+    L.push('- Metas cumplidas: ' + (metaN ? metaOk + '/' + metaN + ' (ejercicio-sesión con meta)' : 'sin metas esta semana'));
+    L.push('- PRs: ' + wk.prs + (prList.length ? ' (' + prList.map(function (x) { return x.ejercicio + ' ' + x.fecha + ' +' + x.delta_1rm_kg + ' kg'; }).join('; ') + ')' : ''));
+    L.push('- Series efectivas y volumen por músculo (esta semana / anterior): ' + (musc.length ? musc.map(function (m) {
+      return m.musculo + ' ' + String(m.series_efectivas).replace('.', ',') + ' / ' + String(m.series_efectivas_semana_anterior).replace('.', ',') + ' series, ' + m.volumen_kg + ' / ' + m.volumen_semana_anterior_kg + ' kg';
+    }).join('; ') : 'ninguno') + ' (' + WEEK_NOTE + ')');
+    L.push('- Cambios de rango en la semana: ' + (ups.length ? ups.map(function (u) { return u.en + ' → ' + u.nuevo_rango; }).join('; ') : 'ninguno'));
+    L.push('- Rango general: ' + (gen ? gen + ' (' + obj.resumen.rango_general.puntuacion + '/100, ' + obj.resumen.rango_general.musculos_con_rango + ' músculos con rango)' : 'sin rango'));
+    if (sugs.length) {
+      L.push(''); L.push('## Sugerencias del entrenador (aplicadas o no)');
+      sugs.forEach(function (sa) {
+        L.push('- ' + sa.fecha + (sa.rutina ? ' · ' + sa.rutina : '') + ': ' + sa.ejercicios_realizados + '/' + sa.ejercicios_sugeridos + ' ejercicios sugeridos realizados' + (sa.comentario ? ' · ' + sa.comentario : ''));
+        sa.ejercicios.forEach(function (x) { L.push('  - ' + x.ejercicio + ': sugerido ' + x.sugerido + '; hecho ' + x.hecho); });
+      });
+    } else { L.push(''); L.push('## Sugerencias del entrenador'); L.push('- Sin sugerencias previas aplicadas esta semana.'); }
+    if (note) { L.push(''); L.push('Pregunta para el entrenador: ' + note); }
+    if (wantCoach) {
+      var week = (routines.length ? routines : [null]).map(function (rn) {
+        var s0 = inW.filter(function (s) { return rn ? s.routine === rn : true; })[0], it0 = s0 && s0.exercises[0], ex0 = it0 && byId[it0.ex];
+        return { routine: rn, ex: ex0 ? ex0.name : null, side: !!(it0 && it0.side), w: it0 && it0.sets.length ? it0.sets[it0.sets.length - 1].w : 0 };
+      });
+      var ins = coachInstructions(null, null, false, 0, false, week);
       obj.instrucciones_respuesta = ins;
       L.push(''); L.push('## Instrucciones para tu respuesta'); L.push(ins);
     }
@@ -1248,22 +1414,9 @@ var RF = (function () {
     var part = (list || []).filter(function (r) { var n = nm(r.name); return n.length >= 3 && q.length >= 3 && (n.indexOf(q) >= 0 || q.indexOf(n) >= 0); });
     return part.length === 1 ? part[0] : null;
   }
-  // Respuesta del entrenador: { routine, comment, ejercicios:[normImpEx] } o null. Acepta {proxima_sesion:{...}} o el objeto sin envoltura.
-  function parseCoach(text) {
-    var vals = jsonValues(String(text || '')), obj = null, i;
-    for (i = 0; i < vals.length && !obj; i++) {
-      var v = vals[i];
-      if (v && typeof v === 'object' && !Array.isArray(v)) {
-        var p = v.proxima_sesion || v.proximaSesion || v.next_session || v.siguiente_sesion;
-        if (p && typeof p === 'object' && !Array.isArray(p)) obj = p;
-      }
-    }
-    for (i = 0; i < vals.length && !obj; i++) {
-      var w = vals[i];
-      if (w && typeof w === 'object' && !Array.isArray(w) && !w.rutinas && !w.routines && (Array.isArray(w.ejercicios) || Array.isArray(w.exercises))) obj = w;
-      else if (Array.isArray(w) && w.length && w.every(function (x) { return x && typeof x === 'object' && (x.ejercicio || x.exercise); })) obj = { ejercicios: w };
-    }
-    if (!obj) return null;
+  // Una entrada de proxima_sesion: { routine, comment, ejercicios:[normImpEx] } o null.
+  function coachEntry(obj) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
     var list = Array.isArray(obj.ejercicios) ? obj.ejercicios : (Array.isArray(obj.exercises) ? obj.exercises : []);
     var exs = list.map(normImpEx).filter(Boolean);
     var rn = obj.rutina != null ? obj.rutina : (obj.routine != null ? obj.routine : obj.nombre);
@@ -1272,6 +1425,30 @@ var RF = (function () {
     if (!exs.length && !comment) return null;
     return { routine: typeof rn === 'string' && rn.trim() ? rn.trim().slice(0, 60) : null, comment: comment, ejercicios: exs };
   }
+  // Respuesta del entrenador: lista de entradas (una por rutina; [] si no hay). Acepta {proxima_sesion:{...}}, {proxima_sesion:[{...},{...}]},
+  // el objeto sin envoltura, un array de objetos con "ejercicios" o un array suelto de ejercicios.
+  function parseCoachAll(text) {
+    var vals = jsonValues(String(text || '')), i, out;
+    for (i = 0; i < vals.length; i++) {
+      var v = vals[i];
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        var p = v.proxima_sesion || v.proximaSesion || v.next_session || v.siguiente_sesion;
+        if (Array.isArray(p)) out = p.map(coachEntry).filter(Boolean);
+        else if (p && typeof p === 'object') out = [coachEntry(p)].filter(Boolean);
+        if (out && out.length) return out;
+      }
+    }
+    for (i = 0; i < vals.length; i++) {
+      var w = vals[i];
+      if (w && typeof w === 'object' && !Array.isArray(w) && !w.rutinas && !w.routines && (Array.isArray(w.ejercicios) || Array.isArray(w.exercises))) out = [coachEntry(w)].filter(Boolean);
+      else if (Array.isArray(w) && w.length && w.every(function (x) { return x && typeof x === 'object' && (Array.isArray(x.ejercicios) || Array.isArray(x.exercises)); })) out = w.map(coachEntry).filter(Boolean);
+      else if (Array.isArray(w) && w.length && w.every(function (x) { return x && typeof x === 'object' && (x.ejercicio || x.exercise); })) out = [coachEntry({ ejercicios: w })].filter(Boolean);
+      if (out && out.length) return out;
+    }
+    return [];
+  }
+  // Primera entrada de la respuesta (o null): compatibilidad con respuestas de una sola rutina.
+  function parseCoach(text) { return parseCoachAll(text)[0] || null; }
 
   var api = { buildExport: buildExport, MUSCLES: MUSCLES, RANKS: RANKS, SUB: SUB, CATALOG: CATALOG, byId: byId, all: all, setCustom: setCustom,
     epley: epley, setE1RM: setE1RM, setVolume: setVolume, sessionVolume: sessionVolume, sessionBw: sessionBw,
@@ -1280,7 +1457,8 @@ var RF = (function () {
     parseRoutines: parseRoutines, matchRoutines: matchRoutines, matchExercise: matchExercise, importPrompt: importPrompt, cleanReps: cleanReps, cleanNum: cleanNum, normTxt: normTxt,
     restSecs: restSecs, restFromNotes: restFromNotes, planRest: planRest, bwOn: bwOn, weightForE1: weightForE1, setForTarget: setForTarget, ratioForScore: ratioForScore,
     nextStep: nextStep, exerciseSeries: exerciseSeries, e1rmTrend: e1rmTrend, weekStats: weekStats, diffItem: diffItem, mergePlan: mergePlan,
-    diffRoutines: diffRoutines, applyDiffEntries: applyDiffEntries, findRoutine: findRoutine, parseCoach: parseCoach, coachInstructions: coachInstructions,
+    diffRoutines: diffRoutines, applyDiffEntries: applyDiffEntries, findRoutine: findRoutine, parseCoach: parseCoach, parseCoachAll: parseCoachAll, coachInstructions: coachInstructions,
+    buildWeekExport: buildWeekExport, weekStart: weekStart, muscleLoad: muscleLoad, normImpEx: normImpEx,
     normGoal: normGoal, defaultGoal: defaultGoal, goalOf: goalOf, fmtGoal: fmtGoal, evalGoal: evalGoal, extractGoalFromNotes: extractGoalFromNotes,
     parseRepsList: parseRepsList, fitReps: fitReps, repsRange: repsRange, repsTop: repsTop };
   if (typeof module !== 'undefined') module.exports = api;
@@ -1328,7 +1506,7 @@ var RF = (function () {
 
   /* ---------- almacenamiento ---------- */
   function defaultSettings() { return { timer: true, vibrate: true, restDefault: 90, restLast: {} }; }
-  function defaultState() { return { v: 3, profile: null, sessions: [], routines: [], custom: [], draft: null, lastBackup: null, bwLog: [], resets: {}, settings: defaultSettings() }; }
+  function defaultState() { return { v: 3, profile: null, sessions: [], routines: [], custom: [], draft: null, lastBackup: null, bwLog: [], resets: {}, stepBy: {}, gymOn: false, settings: defaultSettings() }; }
   // Series validas: reps 1..100; en ejercicios con carga el peso debe ser > 0; en peso corporal el lastre
   // puede ser negativo (asistido) mientras el 1RM sea > 0.
   function sanitizeSets(ex, sets, bw) {
@@ -1446,23 +1624,72 @@ var RF = (function () {
       if (!st.draft.items.length) st.draft = null;
     }
     st.lastBackup = typeof o.lastBackup === 'string' && validDate(o.lastBackup) ? o.lastBackup : null;
+    // modo gimnasio: paso del boton de peso por ejercicio y si estaba activo (solo con un entrenamiento en curso)
+    if (o.stepBy && typeof o.stepBy === 'object') Object.keys(o.stepBy).forEach(function (k) { var v = num(o.stepBy[k]); if (RF.byId[k] && v > 0 && v <= 25) st.stepBy[k] = v; });
+    st.gymOn = o.gymOn === true && !!st.draft && !st.draft.editId;
     return st;
   }
   var state;
+  // Datos ilegibles: {raw, savedAs, resolved}. Mientras no se resuelva, save() no escribe nada (la clave original queda intacta).
+  var corrupt = null;
+  // Valor crudo anterior si el esquema guardado es mas antiguo: se copia a KEY.prev justo antes del primer save().
+  var migRaw = null;
   function load() {
-    try { state = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { RF.setCustom([]); state = defaultState(); }
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { raw = null; }
+    try {
+      var o = raw === null ? null : JSON.parse(raw);
+      if (o !== null && (typeof o !== 'object' || Array.isArray(o))) throw new Error('El contenido guardado no es un estado de Rango Fit');
+      state = normalize(o);
+      if (o && o.v !== state.v) migRaw = raw;
+    } catch (e) {
+      RF.setCustom([]); state = defaultState(); migRaw = null;
+      corrupt = { raw: raw, savedAs: '', resolved: false };
+      try { var ck = KEY + '.corrupt.' + Date.now(); localStorage.setItem(ck, raw); corrupt.savedAs = ck; } catch (e2) { /* no cabe: se mantiene en memoria */ }
+    }
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
-    catch (e) { showSaveError(); return false; }
+    if (corrupt && !corrupt.resolved) return false;
+    try {
+      if (migRaw !== null) { try { localStorage.setItem(KEY + '.prev', migRaw); } catch (e0) { /* sin espacio para la copia */ } migRaw = null; }
+      localStorage.setItem(KEY, JSON.stringify(state)); return true;
+    } catch (e) { showSaveError(); return false; }
   }
-  // Descarga el estado actual como JSON (sin pasar por localStorage).
-  function downloadState() {
-    var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  function downloadText(text, name, type) {
+    var blob = new Blob([text], { type: type || 'application/json' });
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'rangofit-' + today() + '.json';
+    a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  // Descarga el estado actual como JSON (sin pasar por localStorage).
+  function downloadState() { downloadText(JSON.stringify(state, null, 2), 'rangofit-copia-' + today() + '.json'); }
+  function downloadRaw() { downloadText(corrupt && corrupt.raw != null ? corrupt.raw : '', 'rangofit-datos-originales-' + today() + '.json'); }
+  // Hoja bloqueante cuando los datos guardados no se pueden leer: no se borra nada hasta que el usuario decide.
+  function showCorrupt() {
+    var c = corrupt; if (!c || c.resolved) return;
+    $('#layer').innerHTML = '<div class="sheet-bg center"><div class="sheet"><h3>No se pudieron leer tus datos</h3>' +
+      '<p class="mut" style="font-size:15px">Los datos guardados en este dispositivo están dañados. No se ha borrado nada: ' +
+      (c.savedAs ? 'se guardó una copia del contenido original en este navegador.' : 'no cupo una copia en el navegador, así que descarga los datos originales antes de seguir (solo están en memoria).') +
+      ' Hasta que decidas, la app no guarda cambios.</p>' +
+      '<div class="btns"><button class="btn pri" data-act="cor-dl">Descargar los datos originales</button><button class="btn" data-act="cor-restore">Restaurar desde una copia</button>' +
+      '<button class="btn dan" data-act="cor-new">Empezar de cero</button></div>' +
+      '<input type="file" id="cfile" accept="application/json,.json" style="display:none"></div></div>';
+  }
+  // Almacenamiento persistente: se pide una sola vez por dispositivo; si no se concede, aviso discreto en Perfil.
+  var persistWarn = false;
+  function persistNote() { return persistWarn ? '<div class="mut" style="margin-top:8px;color:#e0b44a">Tu navegador podría borrar los datos; haz copias.</div>' : ''; }
+  function checkPersist() {
+    try {
+      var sm = navigator.storage; if (!sm || !sm.persisted) return;
+      sm.persisted().then(function (ok) {
+        if (ok) return true;
+        var asked = false; try { asked = !!localStorage.getItem(KEY + '.persist'); localStorage.setItem(KEY + '.persist', '1'); } catch (e) { /* sin acceso */ }
+        return asked || !sm.persist ? false : sm.persist();
+      }).then(function (ok) {
+        persistWarn = !ok; var el = document.getElementById('persistnote'); if (el) el.innerHTML = persistNote();
+      }).catch(function () { });
+    } catch (e) { /* sin soporte */ }
   }
   // Aviso persistente (no desaparece solo) cuando el telefono no deja guardar.
   function showSaveError() {
@@ -1475,7 +1702,7 @@ var RF = (function () {
   }
 
   /* ---------- UI state ---------- */
-  var ui = { open: {}, tab: 'body', sel: null, rEdit: null, pickCb: null, pending: null, imp: null, dateOk: null, coach: null, lastSavedSid: null };
+  var ui = { open: {}, tab: 'body', sel: null, rEdit: null, pickCb: null, pending: null, imp: null, dateOk: null, coach: null, lastSavedSid: null, gym: { i: 0, s: null, fin: false } };
   function computed() {
     var p = state.profile || { weight: 70, sex: 'H' };
     return RF.computeAll(state.sessions, p.weight, p.sex, undefined, state.resets);
@@ -1709,17 +1936,17 @@ var RF = (function () {
     return h;
   }
   function openCoach(ctx) {
-    ui.coach = { sid: ctx.sid || '', rid: ctx.rid || '', parsed: null, items: [], target: '', comment: '' };
     sheet('<div class="row"><h3 class="sp">Respuesta del entrenador IA</h3><button class="x" data-act="close" aria-label="Cerrar">✕</button></div>' +
-      '<p class="mut" style="margin:0 0 8px">Pega la respuesta completa de tu entrenador IA (con su bloque JSON al final). La app guardará sus sugerencias y te las recordará la próxima vez que hagas esa rutina.</p>' +
+      '<p class="mut" style="margin:0 0 8px">Pega la respuesta completa de tu entrenador IA (con su bloque JSON al final). La app guardará sus sugerencias y te las recordará la próxima vez que hagas esa rutina. Si la respuesta trae varias rutinas (resumen semanal), cada una se aplica a la suya.</p>' +
       '<label class="fld"><span>Respuesta de tu entrenador IA</span><textarea id="coachta" style="min-height:160px" placeholder="Pega aquí la respuesta..."></textarea></label>' +
       '<div class="btns"><button class="btn pri" data-act="coach-read">Leer respuesta</button></div>');
-    ui.coach = { sid: ctx.sid || '', rid: ctx.rid || '', parsed: null, items: [], target: '', comment: '' };
+    ui.coach = { sid: ctx.sid || '', rid: ctx.rid || '', entries: [] };
   }
-  // Rutina destino: por el nombre de la respuesta; si no coincide, la de la sesion desde la que se abrio; si no, la rutina desde la que se abrio.
-  function coachTarget(c) {
-    var r = RF.findRoutine(c.parsed.routine, state.routines);
+  // Rutina destino de una entrada: por el nombre de la respuesta; si no coincide y es la unica entrada, la de la sesion desde la que se abrio; si no, la rutina desde la que se abrio.
+  function coachTarget(c, parsed, single) {
+    var r = RF.findRoutine(parsed.routine, state.routines);
     if (r) return r.id;
+    if (!single) return '';
     var s = c.sid ? sessionById(c.sid) : null;
     if (s && s.routine) { var r2 = RF.findRoutine(s.routine, state.routines); if (r2) return r2.id; }
     if (c.rid && routineById(c.rid)) return c.rid;
@@ -1739,11 +1966,11 @@ var RF = (function () {
     if (it.id) for (var k = 0; k < r.items.length; k++) if (r.items[k].ex === it.id) { it.oi = k; break; }
     it.apply = it.oi >= 0 && coachFields(it, r).length > 0;
   }
-  function coachBuild() {
-    var c = ui.coach, r = routineById(c.target);
-    if (!r) { c.items = []; return; }
+  function coachBuild(en) {
+    var r = routineById(en.target);
+    if (!r) { en.items = []; return; }
     var inList = r.items.map(function (it) { return RF.byId[it.ex]; });
-    c.items = c.parsed.ejercicios.map(function (e) {
+    en.items = en.parsed.ejercicios.map(function (e) {
       var m = RF.matchExercise(e.raw, inList); // primero contra los ejercicios de la rutina, luego el catalogo
       if (!(m.score >= 0.5)) m = RF.matchExercise(e.raw, RF.all());
       var it = { e: e, id: m.score >= 0.5 ? m.id : '', oi: -1, apply: false };
@@ -1751,65 +1978,84 @@ var RF = (function () {
     });
   }
   function coachRead() {
-    var ta = $('#coachta'), parsed = RF.parseCoach(ta ? ta.value : '');
-    if (!parsed) { toast('No encontré sugerencias (bloque JSON) en esa respuesta'); return; }
-    var c = ui.coach; c.parsed = parsed; c.comment = parsed.comment; c.target = coachTarget(c); coachBuild(); renderCoach();
+    var ta = $('#coachta'), all = RF.parseCoachAll(ta ? ta.value : '');
+    if (!all.length) { toast('No encontré sugerencias (bloque JSON) en esa respuesta'); return; }
+    var c = ui.coach;
+    c.entries = all.map(function (p) {
+      var en = { parsed: p, comment: p.comment, target: '', items: [] };
+      en.target = coachTarget(c, p, all.length === 1); coachBuild(en); return en;
+    });
+    renderCoach();
   }
-  function renderCoach() {
-    var c = ui.coach, r = routineById(c.target);
-    var h = '<div class="row"><h3 class="sp">Sugerencias del entrenador</h3><button class="x" data-act="close" aria-label="Cerrar">✕</button></div>';
-    h += '<label class="fld"><span>Rutina a la que se aplican' + (c.parsed.routine ? ' (la respuesta dice: ' + esc(c.parsed.routine) + ')' : '') + '</span><select data-coach="target"><option value="">Elegir rutina…</option>' +
-      state.routines.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.target ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>';
+  function coachBlock(en, e) {
+    var r = routineById(en.target), n = ui.coach.entries.length, h = '';
+    if (n > 1) h += '<div style="border-top:2px solid var(--acc);margin-top:16px"></div><h2 style="margin-top:8px">Rutina ' + (e + 1) + ' de ' + n + (r ? ': ' + esc(r.name) : '') + '</h2>';
+    h += '<label class="fld"><span>Rutina a la que se aplican' + (en.parsed.routine ? ' (la respuesta dice: ' + esc(en.parsed.routine) + ')' : '') + '</span><select data-coach="target" data-e="' + e + '"><option value="">Elegir rutina…</option>' +
+      state.routines.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === en.target ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>';
     if (!state.routines.length) h += '<div class="mut">Aún no tienes rutinas: crea o importa una primero.</div>';
-    h += '<label class="fld"><span>Comentario del entrenador (editable)</span><textarea data-coach="comment" maxlength="1000" style="min-height:90px">' + esc(c.comment) + '</textarea></label>';
+    h += '<label class="fld"><span>Comentario del entrenador (editable)</span><textarea data-coach="comment" data-e="' + e + '" maxlength="1000" style="min-height:90px">' + esc(en.comment) + '</textarea></label>';
     if (r) {
       h += '<h2 style="margin-top:14px">Cambios sugeridos</h2>';
-      if (!c.items.length) h += '<div class="mut">La respuesta no trae ejercicios: solo se guardará el comentario.</div>';
-      c.items.forEach(function (it, k) {
-        var e = it.e, ex = it.id ? RF.byId[it.id] : null, fields = coachFields(it, r), body;
-        if (it.oi >= 0 && fields.length) body = '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-coach="apply" data-k="' + k + '"' + (it.apply ? ' checked' : '') + '><span><b>' + esc(ex.name) + '</b>' + fieldsHtml(fields) + '</span></label>';
+      if (!en.items.length) h += '<div class="mut">La respuesta no trae ejercicios: solo se guardará el comentario.</div>';
+      en.items.forEach(function (it, k) {
+        var x = it.e, ex = it.id ? RF.byId[it.id] : null, fields = coachFields(it, r), body, at = ' data-coach="apply" data-e="' + e + '" data-k="' + k + '"';
+        if (it.oi >= 0 && fields.length) body = '<label class="chk" style="align-items:flex-start"><input type="checkbox"' + at + (it.apply ? ' checked' : '') + '><span><b>' + esc(ex.name) + '</b>' + fieldsHtml(fields) + '</span></label>';
         else if (it.oi >= 0) body = '<div><b>' + esc(ex.name) + '</b> <span class="mut">· sin cambios respecto al plan</span></div>';
-        else if (ex) body = '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-coach="apply" data-k="' + k + '"' + (it.apply ? ' checked' : '') + '><span>Añadir a la rutina: <b>' + esc(ex.name) + '</b><br><span class="mut">' + esc(impPlan(e)) + '</span></span></label>';
-        else body = '<div><b>' + esc(e.raw) + '</b> <span class="mut">· no reconozco este ejercicio: elige uno o no lo uses</span></div>';
-        h += '<div class="impex">' + body + (ex && norm(ex.name) !== norm(e.raw) ? '<div class="mut" style="font-size:12px">Tu entrenador escribió: ' + esc(e.raw) + '</div>' : '') +
-          (ex ? '<details class="det"><summary style="font-size:13px">Cambiar ejercicio</summary>' : '') + '<select data-coach="sel" data-k="' + k + '" aria-label="Ejercicio">' + exOptions(it.id) + '</select>' + (ex ? '</details>' : '') + '</div>';
+        else if (ex) body = '<label class="chk" style="align-items:flex-start"><input type="checkbox"' + at + (it.apply ? ' checked' : '') + '><span>Añadir a la rutina: <b>' + esc(ex.name) + '</b><br><span class="mut">' + esc(impPlan(x)) + '</span></span></label>';
+        else body = '<div><b>' + esc(x.raw) + '</b> <span class="mut">· no reconozco este ejercicio: elige uno o no lo uses</span></div>';
+        h += '<div class="impex">' + body + (ex && norm(ex.name) !== norm(x.raw) ? '<div class="mut" style="font-size:12px">Tu entrenador escribió: ' + esc(x.raw) + '</div>' : '') +
+          (ex ? '<details class="det"><summary style="font-size:13px">Cambiar ejercicio</summary>' : '') + '<select data-coach="sel" data-e="' + e + '" data-k="' + k + '" aria-label="Ejercicio">' + exOptions(it.id) + '</select>' + (ex ? '</details>' : '') + '</div>';
       });
     }
-    h += '<div class="btns"><button class="btn pri" data-act="coach-next">Solo para la próxima sesión<span class="sub">Te lo recordaré al empezar esta rutina; el plan no cambia</span></button>' +
+    return h;
+  }
+  function renderCoach() {
+    var c = ui.coach, sh = $('#layer .sheet'), top = sh ? sh.scrollTop : 0;
+    var h = '<div class="row"><h3 class="sp">Sugerencias del entrenador</h3><button class="x" data-act="close" aria-label="Cerrar">✕</button></div>';
+    if (c.entries.length > 1) h += '<div class="mut">La respuesta trae ' + c.entries.length + ' rutinas: cada bloque se aplica a su rutina.</div>';
+    c.entries.forEach(function (en, e) { h += coachBlock(en, e); });
+    h += '<div class="btns"><button class="btn pri" data-act="coach-next">Solo para la próxima sesión<span class="sub">Te lo recordaré al empezar esa rutina; el plan no cambia</span></button>' +
       '<button class="btn" data-act="coach-plan">Cambiar la rutina<span class="sub">Aplica los cambios marcados al plan permanente</span></button></div>';
     sheet(h);
+    var sh2 = $('#layer .sheet'); if (sh2) sh2.scrollTop = top;
   }
   function coachField(t) {
     var d = t.dataset, c = ui.coach;
-    if (!c || !d || !d.coach || !c.parsed) return false;
-    if (d.coach === 'target') { c.target = t.value; coachBuild(); renderCoach(); }
-    else if (d.coach === 'comment') c.comment = t.value;
+    if (!c || !d || !d.coach || !c.entries.length) return false;
+    var en = c.entries[+d.e]; if (!en) return true;
+    if (d.coach === 'target') { en.target = t.value; coachBuild(en); renderCoach(); }
+    else if (d.coach === 'comment') en.comment = t.value;
     else {
-      var it = c.items[+d.k]; if (!it) return true;
-      if (d.coach === 'sel') { it.id = t.value; coachResolve(it, routineById(c.target)); renderCoach(); }
+      var it = en.items[+d.k]; if (!it) return true;
+      if (d.coach === 'sel') { it.id = t.value; coachResolve(it, routineById(en.target)); renderCoach(); }
       else if (d.coach === 'apply') it.apply = !!t.checked;
     }
     return true;
   }
   function coachSave(mode) {
-    var c = ui.coach, r = c && routineById(c.target);
-    if (!r) { toast('Elige la rutina'); return; }
-    var com = String(c.comment || '').trim().slice(0, 1000), chosen = c.items.filter(function (it) { return it.id && it.apply; });
-    if (mode === 'next') {
-      if (!chosen.length && !com) { toast('No hay nada que guardar'); return; }
-      r.next = normNext({ date: today(), comment: com, items: chosen.map(function (it) {
-        var e = it.e, h = e.has;
-        return { ex: it.id, w: h.peso ? e.peso : null, side: h.side ? !!e.side : null, series: h.series ? e.series : null, reps: h.reps ? e.reps : '', rest: h.rest ? e.rest : null, notes: h.notas ? e.notas : '', add: it.oi < 0, goal: h.goal ? e.goal : null };
-      }) });
-    } else {
-      chosen.forEach(function (it) {
-        if (it.oi >= 0) { var m = normPlan(RF.mergePlan(r.items[it.oi], coachPlan(it))); if (m) r.items[it.oi] = m; }
-        else { var e = it.e, np = normPlan({ ex: it.id, series: e.series, reps: e.reps, w: e.peso, rpe: e.rpe, notes: '', coachNote: e.notas, side: e.side, rest: e.rest, goal: e.has.goal ? e.goal : null }); if (np) r.items.push(np); }
-      });
-      r.next = com ? normNext({ date: today(), comment: com, items: [] }) : null;
-    }
+    var c = ui.coach; if (!c || !c.entries.length) return;
+    if (c.entries.some(function (en) { return !routineById(en.target); })) { toast(c.entries.length > 1 ? 'Elige la rutina de cada bloque' : 'Elige la rutina'); return; }
+    var saved = 0;
+    c.entries.forEach(function (en) {
+      var r = routineById(en.target), com = String(en.comment || '').trim().slice(0, 1000), chosen = en.items.filter(function (it) { return it.id && it.apply; });
+      if (mode === 'next') {
+        if (!chosen.length && !com) return;
+        r.next = normNext({ date: today(), comment: com, items: chosen.map(function (it) {
+          var e = it.e, h = e.has;
+          return { ex: it.id, w: h.peso ? e.peso : null, side: h.side ? !!e.side : null, series: h.series ? e.series : null, reps: h.reps ? e.reps : '', rest: h.rest ? e.rest : null, notes: h.notas ? e.notas : '', add: it.oi < 0, goal: h.goal ? e.goal : null };
+        }) });
+      } else {
+        chosen.forEach(function (it) {
+          if (it.oi >= 0) { var m = normPlan(RF.mergePlan(r.items[it.oi], coachPlan(it))); if (m) r.items[it.oi] = m; }
+          else { var e = it.e, np = normPlan({ ex: it.id, series: e.series, reps: e.reps, w: e.peso, rpe: e.rpe, notes: '', coachNote: e.notas, side: e.side, rest: e.rest, goal: e.has.goal ? e.goal : null }); if (np) r.items.push(np); }
+        });
+        r.next = com ? normNext({ date: today(), comment: com, items: [] }) : null;
+      }
+      saved++;
+    });
+    if (!saved) { toast('No hay nada que guardar'); return; }
     save(); closeSheet(); ui.rEdit = null; ui.tab = 'routines'; render(); window.scrollTo(0, 0);
-    toast(mode === 'next' ? 'Sugerencia guardada para la próxima sesión' : 'Rutina actualizada');
+    toast(mode === 'next' ? (saved > 1 ? 'Sugerencias guardadas para ' + saved + ' rutinas' : 'Sugerencia guardada para la próxima sesión') : (saved > 1 ? saved + ' rutinas actualizadas' : 'Rutina actualizada'));
   }
 
   /* ---------- emblemas ---------- */
@@ -1926,10 +2172,29 @@ var RF = (function () {
   function sheet(html, center) {
     $('#layer').innerHTML = '<div class="sheet-bg' + (center ? ' center' : '') + '" data-act="bg"><div class="sheet">' + html + '</div></div>';
   }
-  function closeSheet() { $('#layer').innerHTML = ''; ui.pickCb = null; ui.pending = null; ui.imp = null; ui.coach = null; }
+  function closeSheet() { $('#layer').innerHTML = ''; ui.pickCb = null; ui.pending = null; ui.imp = null; ui.coach = null; if (corrupt && !corrupt.resolved) showCorrupt(); }
   function toast(msg) {
     var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
     document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600);
+  }
+  // Deshacer: la accion se aplica de inmediato y el snapshot vive solo en memoria ~8 s; otra accion destructiva confirma la anterior.
+  var undo = null;
+  function clearUndo() {
+    if (undo) { clearTimeout(undo.t); undo = null; }
+    var el = document.getElementById('undotoast'); if (el) el.remove();
+  }
+  function pushUndo(restore) {
+    clearUndo();
+    var el = document.createElement('div'); el.className = 'toast sticky'; el.id = 'undotoast'; el.setAttribute('role', 'status');
+    el.innerHTML = '<span>Eliminado · </span><button class="lnk" data-act="undo">Deshacer</button>';
+    document.body.appendChild(el);
+    undo = { restore: restore, t: setTimeout(clearUndo, 8000) };
+  }
+  function doUndo() {
+    var u = undo; if (!u) return;
+    clearUndo();
+    var ok = u.restore();
+    save(); render(); toast(ok === false ? 'Ya no se puede deshacer' : 'Restaurado');
   }
   function confirmBox(msg, label, fn) {
     ui.pending = fn;
@@ -2066,7 +2331,8 @@ var RF = (function () {
   }
   function viewBody() {
     var c = computed(), o = c.overall, h = '';
-    if (backupDue()) h += '<div class="card warn row"><div class="sp"><b>Haz una copia de seguridad</b><div class="mut">' + (state.lastBackup ? 'Tu última copia fue hace ' + diffDays(state.lastBackup, today()) + ' días.' : 'Aún no has hecho ninguna copia.') + ' Tus datos solo viven en este dispositivo.</div></div><button class="btn sm" data-act="export">Exportar</button></div>';
+    if (backupDue()) h += '<div class="card warn"><b>Haz una copia de seguridad</b><div class="mut">' + (state.lastBackup ? 'Tu última copia fue hace ' + diffDays(state.lastBackup, today()) + ' días.' : 'Aún no has hecho ninguna copia.') + ' Tus datos solo viven en este dispositivo.</div>' +
+      '<div class="btns two" style="margin:8px 0 0"><button class="btn ok sm" style="width:100%" data-act="send-backup">Enviar copia</button><button class="btn sm" style="width:100%" data-act="export">Descargar</button></div></div>';
     h += '<div class="card"><div class="bodies"><figure>' + bodySVG('front', c) + '<figcaption>Frontal</figcaption></figure><figure>' + bodySVG('back', c) + '<figcaption>Trasera</figcaption></figure></div></div>';
     if (!state.sessions.length) {
       h += '<div class="card"><h3>Empieza a subir de rango</h3><p class="mut" style="margin:0 0 4px">Aún no hay entrenamientos. Registra uno para ver tu rango por músculo.</p>' +
@@ -2158,6 +2424,26 @@ var RF = (function () {
     var ev = draftEval(it);
     it.sets.forEach(function (s, j) { var n = $('#gs' + i + '_' + j); if (n) n.innerHTML = setMark(it, ev, j); });
   }
+  // "Hoy toca": la rutina que sigue a la ultima hecha, en el orden de la lista (circular). Sin ultima rutina reconocible, la primera. Solo sugerencia.
+  function todayPick() {
+    var rs = state.routines; if (!rs.length) return null;
+    var last = state.sessions.length ? state.sessions[state.sessions.length - 1] : null, li = -1;
+    if (last && last.routine) { var lr = RF.findRoutine(last.routine, rs); if (lr) li = rs.indexOf(lr); }
+    return { last: last, next: rs[(li + 1) % rs.length] };
+  }
+  function hoyCard() {
+    var tp = todayPick(); if (!tp) return '';
+    var h = '<div class="card hoy">';
+    if (tp.last) {
+      var dd = diffDays(tp.last.date, today());
+      h += '<div class="mut">Último: ' + esc(tp.last.routine || 'entrenamiento sin rutina') + ' (' + (dd <= 0 ? 'hoy' : dd === 1 ? 'hace 1 día' : 'hace ' + dd + ' días') + ') →</div>';
+    }
+    h += '<div class="row" style="margin-top:6px"><div class="sp"><div class="mut" style="color:var(--acc2);font-weight:800">HOY TOCA</div><h3 style="margin:2px 0">' + esc(tp.next.name) + '</h3>' +
+      (tp.next.next ? '<span class="pill" style="color:var(--acc2);border-color:var(--acc2)">Con sugerencia de tu entrenador</span>' : '') + '</div>' +
+      '<button class="btn ok sm" data-act="routine-start" data-id="' + esc(tp.next.id) + '">Empezar</button></div>' +
+      '<div style="text-align:right"><button class="lnk" style="font-size:13px" data-act="tab" data-id="routines">elegir otra</button></div></div>';
+    return h;
+  }
   function viewTrain() {
     fixDraftDate();
     var d = ensureDraft(), edit = !!d.editId, h = '';
@@ -2174,8 +2460,10 @@ var RF = (function () {
     if (!d.items.length) {
       if (ui.lastSaved) h += '<div class="card"><h3>Sesión guardada</h3><div class="mut">Pásasela a tu entrenador IA y pega aquí su respuesta para recordar sus sugerencias.</div><div class="btns" style="margin-bottom:0"><button class="btn ok" data-act="export-day" data-date="' + esc(ui.lastSaved) + '">Exportar para mi entrenador IA<span class="sub">Genera un resumen para pegar en ChatGPT, Claude u otro entrenador IA</span></button>' +
         '<button class="btn" data-act="coach-open"' + (ui.lastSavedSid ? ' data-sid="' + esc(ui.lastSavedSid) + '"' : '') + '>Pegar respuesta del entrenador IA<span class="sub">Guarda sus sugerencias para la próxima vez que hagas esta rutina</span></button></div></div>';
+      if (!edit) h += hoyCard();
       h += '<div class="empty">Añade ejercicios o empieza desde una rutina.</div>';
     } else ui.lastSaved = null;
+    if (d.items.length && !edit) h += '<div class="btns" style="margin-top:0"><button class="btn pri" data-act="gym-enter">Modo gimnasio<span class="sub">Pantalla grande: un ejercicio y una serie a la vez</span></button></div>';
     d.items.forEach(function (it, i) {
       var ex = RF.byId[it.ex], last = lastSets(it.ex);
       h += '<div class="card"><div class="row"><div class="sp"><h3 data-act="exercise" data-id="' + esc(it.ex) + '" style="cursor:pointer">' + esc(ex.name) + '</h3>' +
@@ -2207,6 +2495,22 @@ var RF = (function () {
     }
     if (!edit) h += '<button class="btn" data-act="export-day" data-date="' + today() + '">Exportar hoy (entrenador IA)<span class="sub">Genera un resumen para pegar en ChatGPT, Claude u otro entrenador IA</span></button>';
     return h + '</div>';
+  }
+  // Marca o desmarca una serie (misma logica en el editor y en el modo gimnasio): copia el placeholder si esta vacio, evalua la meta y arranca el descanso.
+  // Devuelve 'on', 'off' o null si faltan datos.
+  function markSet(i, j) {
+    var di = state.draft.items[i], ds = di.sets[j], dex = RF.byId[di.ex];
+    if (ds.done) { ds.done = false; save(); return 'off'; }
+    var nw = ds.w !== '' ? ds.w : ds.pw, nr = ds.r !== '' ? ds.r : ((String(ds.pr).match(/\d+/) || [''])[0]);
+    if (!(num(nr) >= 1)) { toast('Escribe las repeticiones'); return null; }
+    if (!dex.bw && !(num(nw) > 0)) { toast('Escribe el peso'); return null; }
+    ds.w = nw; ds.r = nr; ds.done = true; save();
+    unlockAudio();
+    var gev = draftEval(di);
+    if (gev && gev.met && !di.gh) { di.gh = true; save(); toast('¡Meta cumplida en ' + dex.name + '!'); }
+    // descanso: no tiene sentido tras la ultima serie del entrenamiento
+    if (state.draft.items.some(function (q) { return q.sets.some(function (z) { return !z.done; }); })) startRest(di); else stopRest();
+    return 'on';
   }
   function setLabel(ex, w, r, side) {
     return (ex.bw ? (w ? 'lastre ' + fk(w) + ' kg' : 'peso corporal') : fk(w) + (side ? ' kg/lado' : ' kg')) + ' × ' + r;
@@ -2272,6 +2576,7 @@ var RF = (function () {
     commitSession(d, exercises);
   }
   function commitSession(d, exercises) {
+    clearUndo(); state.gymOn = false;
     var before = computed(), edited = false;
     if (d.editId) {
       state.sessions.forEach(function (s) { if (s.id === d.editId) { s.date = d.date; s.exercises = exercises; edited = true; } });
@@ -2300,6 +2605,7 @@ var RF = (function () {
   function editSession(id) {
     var s = state.sessions.filter(function (x) { return x.id === id; })[0]; if (!s) return;
     function go() {
+      clearUndo(); state.gymOn = false;
       state.draft = { date: s.date, routine: s.routine || '', rid: '', sug: null, editId: s.id, items: s.exercises.map(function (e) {
         return { ex: e.ex, notes: e.notes || '', rpe: '', showRpe: e.sets.some(function (x) { return x.rpe; }), side: !!e.side, coach: '', was: '', rest: null,
           goal: e.goal ? { w: e.goal.w, reps: e.goal.reps.slice() } : null, goalWas: '', gh: true, sets: e.sets.map(function (x) {
@@ -2312,18 +2618,25 @@ var RF = (function () {
   }
 
   /* ---------- exportar para entrenador IA ---------- */
-  var exp = { date: today(), json: false, note: '', coach: true };
+  var exp = { date: today(), json: false, note: '', coach: true, mode: 'day', wk: RF.weekStart(today()) };
   function expText() {
-    var r = RF.buildExport(state, exp.date, exp.note, { coach: exp.coach });
+    var r = exp.mode === 'week' ? RF.buildWeekExport(state, exp.wk, exp.note, { coach: exp.coach }) : RF.buildExport(state, exp.date, exp.note, { coach: exp.coach });
     if (!r) return null;
     return exp.json ? r.json : r.md;
   }
   function openExport(date) {
-    exp.date = validDate(date) ? date : today();
-    var canShare = typeof navigator.share === 'function';
+    exp.date = validDate(date) ? date : today(); exp.mode = 'day'; exp.wk = RF.weekStart(exp.date);
+    renderExport();
+  }
+  function renderExport() {
+    var canShare = typeof navigator.share === 'function', week = exp.mode === 'week', cur = RF.weekStart(today());
     sheet('<div class="row"><h3 class="sp">Exportar para mi entrenador IA</h3><button class="x" data-act="close" aria-label="Cerrar">✕</button></div>' +
       '<div class="mut" style="margin-bottom:6px">Genera un resumen para pegar en ChatGPT, Claude u otro entrenador IA</div>' +
-      '<label class="fld"><span>Fecha (se agrupan todas las sesiones del día)</span><input type="date" id="exdate" value="' + esc(exp.date) + '" max="' + today() + '"></label>' +
+      '<div class="btns two" style="margin:6px 0"><button class="btn sm' + (week ? '' : ' pri') + '" style="width:100%" data-act="ex-mode" data-m="day" aria-pressed="' + (!week) + '">Día</button>' +
+      '<button class="btn sm' + (week ? ' pri' : '') + '" style="width:100%" data-act="ex-mode" data-m="week" aria-pressed="' + week + '">Semana</button></div>' +
+      (week ? '<div class="row" style="margin:4px 0"><button class="x" data-act="ex-wk" data-d="-7" aria-label="Semana anterior">←</button><div class="sp" style="text-align:center;font-weight:700" id="exwk">Semana del ' + esc(fmtDate(exp.wk)) + ' al ' + esc(fmtDate(RF.addDays(exp.wk, 6))) + '</div>' +
+        '<button class="x" data-act="ex-wk" data-d="7" aria-label="Semana siguiente"' + (exp.wk >= cur ? ' disabled style="opacity:.3"' : '') + '>→</button></div>' :
+        '<label class="fld"><span>Fecha (se agrupan todas las sesiones del día)</span><input type="date" id="exdate" value="' + esc(exp.date) + '" max="' + today() + '"></label>') +
       '<label class="fld"><span>Pregunta para el entrenador (opcional)</span><textarea id="exnote" maxlength="500" placeholder="Ej. ¿Cómo progreso el press banca?">' + esc(exp.note) + '</textarea></label>' +
       '<label class="chk"><input type="checkbox" id="exjson"' + (exp.json ? ' checked' : '') + '> Formato JSON</label>' +
       '<label class="chk"><input type="checkbox" id="excoach"' + (exp.coach ? ' checked' : '') + '> Pedir sugerencias para la próxima sesión</label>' +
@@ -2335,7 +2648,7 @@ var RF = (function () {
   }
   function updExport() {
     var p = $('#exprev'); if (!p) return;
-    p.textContent = expText() || 'No hay sesiones guardadas en esa fecha.';
+    p.textContent = expText() || (exp.mode === 'week' ? 'No hay sesiones guardadas en esa semana.' : 'No hay sesiones guardadas en esa fecha.');
   }
   function copyText(t) {
     function fallback() {
@@ -2350,18 +2663,96 @@ var RF = (function () {
   }
   function exportAction(a) {
     var t = expText();
-    if (!t) { toast('No hay sesiones en esa fecha'); return; }
+    if (!t) { toast(exp.mode === 'week' ? 'No hay sesiones en esa semana' : 'No hay sesiones en esa fecha'); return; }
     if (a === 'ex-copy') copyText(t);
-    else if (a === 'ex-share') { try { navigator.share({ title: 'Entrenamiento ' + exp.date, text: t }).catch(function () { }); } catch (e) { copyText(t); } }
+    else if (a === 'ex-share') { try { navigator.share({ title: exp.mode === 'week' ? 'Semana ' + exp.wk : 'Entrenamiento ' + exp.date, text: t }).catch(function () { }); } catch (e) { copyText(t); } }
     else {
       try {
         var blob = new Blob([t], { type: exp.json ? 'application/json' : 'text/markdown' });
         var l = document.createElement('a');
-        l.href = URL.createObjectURL(blob); l.download = 'rangofit-entrenamiento-' + exp.date + (exp.json ? '.json' : '.md');
+        l.href = URL.createObjectURL(blob); l.download = (exp.mode === 'week' ? 'rangofit-semana-' + exp.wk : 'rangofit-entrenamiento-' + exp.date) + (exp.json ? '.json' : '.md');
         document.body.appendChild(l); l.click(); l.remove();
         setTimeout(function () { URL.revokeObjectURL(l.href); }, 1000); toast('Descargado');
       } catch (e) { toast('No se pudo descargar'); }
     }
+  }
+
+  /* ---------- modo gimnasio: misma state.draft, un ejercicio y una serie a la vez ---------- */
+  var STEPS = [1, 1.25, 2.5, 5];
+  function stepFor(it) { var v = state.stepBy[it.ex]; return v > 0 ? v : (it.side ? 1.25 : 2.5); }
+  function fmtN(v) { return String(Math.round(v * 100) / 100); }
+  function firstUndone(it) { for (var k = 0; k < it.sets.length; k++) if (!it.sets[k].done) return k; return -1; }
+  function gymActive() { var d = state.draft; return !!(state.gymOn && d && d.items.length && !d.editId); }
+  function gymAllDone(d) { return d.items.every(function (it) { return firstUndone(it) < 0; }); }
+  function gymCur(it) { var g = ui.gym; if (g.s != null && it.sets[g.s]) return g.s; var f = firstUndone(it); return f >= 0 ? f : Math.max(0, it.sets.length - 1); }
+  function gymReset() {
+    var d = state.draft, k = 0;
+    if (d) for (var q = 0; q < d.items.length; q++) if (firstUndone(d.items[q]) >= 0) { k = q; break; }
+    ui.gym = { i: k, s: null, fin: false };
+  }
+  // Tras marcar la serie j del ejercicio actual: siguiente serie pendiente; si no quedan, siguiente ejercicio con series pendientes; si no, fin.
+  function gymAdvance(j) {
+    var d = state.draft, g = ui.gym, it = d.items[g.i], k;
+    for (k = j + 1; k < it.sets.length; k++) if (!it.sets[k].done) { g.s = k; return; }
+    for (k = 0; k < j; k++) if (!it.sets[k].done) { g.s = k; return; }
+    g.s = null;
+    for (k = g.i + 1; k < d.items.length; k++) if (firstUndone(d.items[k]) >= 0) { g.i = k; return; }
+    for (k = 0; k < g.i; k++) if (firstUndone(d.items[k]) >= 0) { g.i = k; return; }
+    g.fin = true;
+  }
+  function gymAdjust(f, dir) {
+    var it = state.draft.items[ui.gym.i], j = gymCur(it), s = it.sets[j], ex = RF.byId[it.ex]; if (!s) return;
+    var base = String(s[f]).trim() !== '' ? num(s[f]) : num(f === 'w' ? s.pw : (String(s.pr).match(/\d+/) || [''])[0]);
+    if (isNaN(base)) base = 0;
+    var v = Math.round((base + dir * (f === 'w' ? stepFor(it) : 1)) * 100) / 100;
+    v = f === 'w' ? Math.max(ex.bw ? -200 : 0, Math.min(1000, v)) : Math.max(0, Math.min(100, v));
+    s[f] = fmtN(v); save(); render();
+  }
+  function gymField(it, i, j, f) {
+    var ex = RF.byId[it.ex], s = it.sets[j], isW = f === 'w';
+    var label = isW ? (ex.bw ? 'Lastre kg' : (it.side ? 'Peso kg por lado' : 'Peso kg')) : 'Repeticiones';
+    return '<div class="gfield"><div class="glab">' + label + '</div><div class="grow">' +
+      '<button class="gstep" data-act="gym-adj" data-f="' + f + '" data-d="-1" aria-label="Menos">−</button>' +
+      '<input class="gnum" inputmode="decimal" data-gf="' + f + '" data-i="' + i + '" data-s="' + j + '" value="' + esc(s[f]) + '" placeholder="' + esc((isW ? s.pw : s.pr) || (isW && ex.bw ? '0' : '')) + '" aria-label="' + label + '">' +
+      '<button class="gstep" data-act="gym-adj" data-f="' + f + '" data-d="1" aria-label="Más">+</button></div></div>';
+  }
+  function viewGym() {
+    var d = state.draft, g = ui.gym, n = d.items.length;
+    g.i = Math.max(0, Math.min(n - 1, g.i));
+    var it = d.items[g.i], ex = RF.byId[it.ex];
+    var h = '<div class="gym-top"><button class="gexit" data-act="gym-exit">✕ Salir</button><div class="gdots">' + d.items.map(function (q, k) {
+      return '<button class="gdot' + (k === g.i ? ' cur' : '') + (firstUndone(q) < 0 ? ' ok' : '') + '" data-act="gym-ex" data-i="' + k + '" aria-label="Ejercicio ' + (k + 1) + ' de ' + n + '"></button>';
+    }).join('') + '</div><span class="mut">' + (g.i + 1) + '/' + n + '</span></div>';
+    if (g.fin && gymAllDone(d)) {
+      return h + '<h1 class="gname">¡Entrenamiento completo!</h1><p class="mut">Has marcado todas las series.</p><div class="btns"><button class="btn ok big-btn" data-act="save-session">Guardar sesión</button>' +
+        '<button class="btn" data-act="gym-review">Revisar series</button><button class="btn" data-act="gym-exit">Volver al editor</button></div>';
+    }
+    var j = gymCur(it), s = it.sets[j];
+    h += '<h1 class="gname" data-act="exercise" data-id="' + esc(it.ex) + '">' + esc(ex.name) + '</h1><div class="mut">' + esc(ex.equip) + (ex.equip === 'Mancuerna' ? ' (kg por mancuerna)' : '') + (it.side ? ' (kg por lado)' : '') + '</div>';
+    if (it.goal && it.goal.reps) h += '<div class="goalbar" id="ggoal">' + goalInner(it) + '</div>';
+    if (it.notes || it.coach) h += '<div class="gnotes">' + (it.notes ? '<div><b>Técnica:</b> ' + esc(it.notes) + '</div>' : '') + (it.coach ? '<div><b>Entrenador:</b> ' + esc(it.coach) + '</div>' : '') + '</div>';
+    var gev = draftEval(it);
+    h += '<div class="gser">' + (s ? 'Serie ' + (j + 1) + ' de ' + it.sets.length : 'Sin series') + '</div><div class="gchips">' + it.sets.map(function (q, k) {
+      return '<button class="gchip' + (k === j ? ' cur' : '') + (q.done ? ' done' : '') + (q.done && gev && k < gev.total ? (gev.per[k] ? ' gok' : ' gno') : '') + '" data-act="gym-set" data-s="' + k + '" aria-label="Serie ' + (k + 1) + (q.done ? ' hecha' : '') + '">' + (k + 1) + (q.done ? ' ✓' : '') + '</button>';
+    }).join('') + '<button class="gchip" data-act="gym-addset" aria-label="Añadir serie">+</button></div>';
+    if (s) {
+      h += gymField(it, g.i, j, 'w');
+      h += '<div class="gstepsel"><span class="mut">Paso</span>' + STEPS.map(function (v) {
+        return '<button class="gchip sm' + (v === stepFor(it) ? ' cur' : '') + '" data-act="gym-step" data-v="' + v + '" aria-pressed="' + (v === stepFor(it)) + '">' + String(v).replace('.', ',') + '</button>';
+      }).join('') + '</div>';
+      h += gymField(it, g.i, j, 'r');
+      h += '<button class="gbig' + (s.done ? ' on' : '') + '" data-act="gym-done">' + (s.done ? '✓ Hecha · tocar para desmarcar' : '✓ Serie hecha') + '</button>';
+    }
+    h += '<div class="gnav"><button class="btn" data-act="gym-prev"' + (g.i <= 0 ? ' disabled' : '') + '>← Anterior</button><button class="btn" data-act="gym-next"' + (g.i >= n - 1 ? ' disabled' : '') + '>Siguiente →</button></div>';
+    return h;
+  }
+  function renderGym() {
+    var el = $('#gym'); if (!el) return;
+    var on = gymActive(); if (!on && state.gymOn) state.gymOn = false;
+    document.body.classList.toggle('gym', on);
+    if (!on) { el.innerHTML = ''; return; }
+    var top = el.scrollTop;
+    el.innerHTML = '<div class="gym-in">' + viewGym() + '</div>'; el.scrollTop = top;
   }
 
   /* ---------- vista: Rutinas ---------- */
@@ -2413,6 +2804,7 @@ var RF = (function () {
   function startRoutine(id) {
     var r = state.routines.filter(function (x) { return x.id === id; })[0]; if (!r) return;
     function go() {
+      clearUndo();
       var nx = r.next, items = r.items.map(function (it) {
         var sg = nx ? nx.items.filter(function (n) { return n.ex === it.ex && !n.add; })[0] : null, eff = it, item;
         if (sg) {
@@ -2655,11 +3047,12 @@ var RF = (function () {
         '<label class="fld"><span>Descanso por defecto (segundos)</span><input type="text" inputmode="numeric" data-set="restDefault" value="' + esc(stg.restDefault) + '"></label>' +
         '<div class="mut">Se usa el descanso del plan o de la sugerencia de tu entrenador; si no hay, el último que ajustaste en ese ejercicio y, si no, este valor.</div></div>';
       h += '<h2>Datos</h2><div class="card"><div class="btns" style="margin:0">' +
+        '<button class="btn pri" data-act="send-backup">Enviar copia<span class="sub">Compártela por correo, nube o mensajería</span></button>' +
+        '<button class="btn" data-act="export">Descargar copia (JSON)</button>' +
         '<button class="btn" data-act="sample">Cargar datos de ejemplo</button>' +
-        '<button class="btn" data-act="export">Exportar datos (JSON)</button>' +
         '<button class="btn" data-act="import">Importar datos (JSON)</button>' +
         '<button class="btn dan" data-act="reset">Reiniciar todos los datos</button></div>' +
-        '<div class="mut" style="margin-top:8px">Última copia de seguridad: ' + (state.lastBackup ? esc(fmtDate(state.lastBackup, true)) : 'nunca') + '</div>' +
+        '<div class="mut" style="margin-top:8px">Última copia de seguridad: ' + (state.lastBackup ? esc(fmtDate(state.lastBackup, true)) : 'nunca') + '</div><div id="persistnote">' + persistNote() + '</div>' +
         '<input type="file" id="ifile" accept="application/json,.json" style="display:none"></div>';
     }
     return h;
@@ -2671,7 +3064,7 @@ var RF = (function () {
     var prevW = state.profile ? state.profile.weight : null;
     state.profile = { sex: sex, weight: w, age: a > 0 && a < 120 ? Math.round(a) : null, unit: 'kg', goal: String(form.elements.goal.value || '').trim().slice(0, 200) };
     if (first || prevW !== w) setBw(today(), w); // un cambio de peso en el perfil queda en el registro de peso
-    save(); toast('Perfil guardado');
+    if (save()) toast('Perfil guardado');
     if (first) ui.tab = 'body';
     render();
   }
@@ -2705,23 +3098,36 @@ var RF = (function () {
     save(); ui.tab = 'body'; render(); toast('Datos de ejemplo cargados');
   }
   function exportData() {
+    try { downloadState(); state.lastBackup = today(); save(); render(); toast('Copia guardada'); } catch (e) { toast('No se pudo exportar'); }
+  }
+  // Enviar copia: comparte un archivo JSON con la hoja de compartir del sistema; si no se puede, descarga.
+  // lastBackup solo cambia si se completa (share resuelto; si el usuario cancela -> AbortError -> no cambia).
+  function sendBackup() {
+    var f = null, can = false;
     try {
-      state.lastBackup = today(); save();
-      downloadState();
-      render(); toast('Copia guardada');
-    } catch (e) { toast('No se pudo exportar'); }
+      f = new File([JSON.stringify(state, null, 2)], 'rangofit-copia-' + today() + '.json', { type: 'application/json' });
+      can = typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [f] });
+    } catch (e) { can = false; }
+    if (!can) { exportData(); return; }
+    var pr; try { pr = navigator.share({ files: [f], title: 'Copia de Rango Fit' }); } catch (e) { exportData(); return; }
+    Promise.resolve(pr).then(function () { state.lastBackup = today(); save(); render(); toast('Copia enviada'); },
+      function (e) { if (e && e.name === 'AbortError') return; toast('No se pudo compartir; se descarga'); exportData(); });
   }
   function importData(file) {
     var fr = new FileReader();
     fr.onload = function () {
-      var o, prevCustom = state.custom;
-      try { o = JSON.parse(fr.result); } catch (e) { toast('Archivo JSON no válido'); return; }
-      var n = normalize(o);
+      var o, n, prevCustom = state.custom;
+      try { o = JSON.parse(fr.result); n = normalize(o); }
+      catch (e) { RF.setCustom(prevCustom); toast('Archivo no válido: no se ha tocado nada'); return; }
       RF.setCustom(prevCustom); // hasta confirmar se mantienen los ejercicios personalizados actuales
-      if (!n.profile) { toast('El archivo no tiene un perfil válido'); return; }
-      confirmBox('Se reemplazarán tus datos actuales por los del archivo (' + n.sessions.length + ' sesiones, ' + n.routines.length + ' rutinas).', 'Importar', function () {
-        state = n; RF.setCustom(state.custom); save(); ui.tab = 'body'; ui.sel = null; closeSheet(); render(); toast('Datos importados');
-      });
+      if (!n.profile) { toast('El archivo no tiene un perfil válido: no se ha tocado nada'); return; }
+      function apply() {
+        clearUndo();
+        state = n; RF.setCustom(state.custom); if (corrupt) corrupt.resolved = true;
+        save(); ui.tab = 'body'; ui.sel = null; closeSheet(); render(); toast('Datos importados');
+      }
+      if (corrupt && !corrupt.resolved) apply();
+      else confirmBox('Se reemplazarán tus datos actuales por los del archivo (' + n.sessions.length + ' sesiones, ' + n.routines.length + ' rutinas).', 'Importar', apply);
     };
     fr.onerror = function () { toast('No se pudo leer el archivo'); };
     fr.readAsText(file);
@@ -2746,6 +3152,7 @@ var RF = (function () {
     }).join('');
     $('#hdr').innerHTML = state.profile ? '<button class="hdrbtn" data-act="bw-open" aria-label="Actualizar peso corporal">Peso: <b>' + esc(fk(state.profile.weight)) + ' kg</b> · actualizar</button>' : '';
     window.scrollTo(0, scroll);
+    renderGym();
     syncWakeLock();
   }
   function go(tab) { ui.tab = tab; render(); window.scrollTo(0, 0); }
@@ -2770,7 +3177,18 @@ var RF = (function () {
       case 'bw-open': bwSheet(); break;
       case 'bw-save': bwSave(); break;
       case 'bw-same': var bwl = latestBw(); if (bwl) { setBw(today(), bwl.kg); save(); render(); toast('Peso confirmado'); } break;
-      case 'bw-del': if (state.bwLog.length > 1) { state.bwLog = state.bwLog.filter(function (q) { return q.date !== el.dataset.date; }); state.profile.weight = latestBw().kg; save(); render(); } break;
+      case 'bw-del':
+        var bwi = -1, bwe = null; state.bwLog.forEach(function (q, k) { if (q.date === el.dataset.date) { bwi = k; bwe = q; } });
+        if (bwe && state.bwLog.length > 1) {
+          state.bwLog.splice(bwi, 1); state.profile.weight = latestBw().kg; save(); render();
+          pushUndo(function () { state.bwLog.splice(Math.min(bwi, state.bwLog.length), 0, bwe); state.bwLog.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); state.profile.weight = latestBw().kg; });
+        } break;
+      case 'undo': doUndo(); break;
+      case 'send-backup': sendBackup(); break;
+      case 'cor-dl': try { downloadRaw(); } catch (e) { toast('No se pudo descargar'); } break;
+      case 'cor-restore': var cf = $('#cfile'); if (cf) cf.click(); break;
+      case 'cor-new': confirmBox('Se empezará con datos vacíos y se sobrescribirá lo guardado. ' + (corrupt && corrupt.savedAs ? 'La copia del contenido original se conserva en este navegador.' : 'No hay copia del original: si no lo descargaste, se perderá.'),
+        'Empezar de cero', function () { if (corrupt) corrupt.resolved = true; save(); closeSheet(); render(); }); break;
       case 'rest-adj': adjustRest(+el.dataset.d); break;
       case 'rest-skip': stopRest(); break;
       case 'coach-open': openCoach({ sid: el.dataset.sid, rid: el.dataset.rid }); break;
@@ -2781,33 +3199,38 @@ var RF = (function () {
       case 'machine-reset': confirmBox('Desde hoy solo contarán las sesiones nuevas de este ejercicio para su rango, sus récords y su progreso. El historial anterior se conserva en el gráfico. Puedes deshacerlo.', 'Sí, cambié', function () { state.resets[id] = today(); save(); closeSheet(); render(); openExercise(id); }); break;
       case 'machine-undo': delete state.resets[id]; save(); render(); openExercise(id); break;
       case 'ex-share': case 'ex-copy': case 'ex-dl': exportAction(a); break;
+      case 'ex-mode': exp.mode = el.dataset.m === 'week' ? 'week' : 'day'; renderExport(); break;
+      case 'ex-wk': var nwk = RF.addDays(exp.wk, +el.dataset.d); if (nwk <= RF.weekStart(today())) { exp.wk = nwk; renderExport(); } break;
       case 'add-ex': openPicker(function (exId) { ensureDraft().items.push(newItem(exId)); save(); closeSheet(); render(); }); break;
       case 'pick': var cb = ui.pickCb; if (cb) cb(id); break;
       case 'add-set': var it = state.draft.items[i], ls = it.sets[it.sets.length - 1];
         it.sets.push({ w: '', r: '', rpe: '', done: false, pw: ls ? (ls.w || ls.pw) : '', pr: ls ? (ls.r || ls.pr) : '' }); save(); render(); break;
-      case 'del-set': state.draft.items[i].sets.splice(j, 1); save(); render(); break;
-      case 'del-item': state.draft.items.splice(i, 1); save(); render(); break;
+      case 'del-set':
+        var dsit = state.draft.items[i], dsrm = dsit.sets.splice(j, 1)[0]; save(); render();
+        pushUndo(function () { if (!state.draft || state.draft.items.indexOf(dsit) < 0) return false; dsit.sets.splice(Math.min(j, dsit.sets.length), 0, dsrm); }); break;
+      case 'del-item':
+        var dirm = state.draft.items.splice(i, 1)[0]; save(); render();
+        pushUndo(function () { if (!state.draft) return false; state.draft.items.splice(Math.min(i, state.draft.items.length), 0, dirm); }); break;
       case 'toggle-rpe': state.draft.items[i].showRpe = !state.draft.items[i].showRpe; save(); render(); break;
       case 'toggle-side': state.draft.items[i].side = !state.draft.items[i].side; save(); render(); break;
-      case 'set-done':
-        var di = state.draft.items[i], ds = di.sets[j], dex = RF.byId[di.ex], justDone = false;
-        if (ds.done) { ds.done = false; }
-        else {
-          var nw = ds.w !== '' ? ds.w : ds.pw, nr = ds.r !== '' ? ds.r : ((String(ds.pr).match(/\d+/) || [''])[0]);
-          if (!(num(nr) >= 1)) { toast('Escribe las repeticiones'); break; }
-          if (!dex.bw && !(num(nw) > 0)) { toast('Escribe el peso'); break; }
-          ds.w = nw; ds.r = nr; ds.done = true; justDone = true;
-        }
-        save(); render();
-        if (justDone) { // descanso: no tiene sentido tras la ultima serie del entrenamiento
-          unlockAudio();
-          var gev2 = draftEval(di);
-          if (gev2 && gev2.met && !di.gh) { di.gh = true; save(); toast('¡Meta cumplida en ' + dex.name + '!'); }
-          if (state.draft.items.some(function (q) { return q.sets.some(function (z) { return !z.done; }); })) startRest(di); else stopRest();
-        }
-        break;
+      case 'set-done': markSet(i, j); render(); break;
+      case 'gym-enter': state.gymOn = true; gymReset(); save(); render(); break;
+      case 'gym-exit': state.gymOn = false; save(); render(); break;
+      case 'gym-ex': ui.gym.i = i; ui.gym.s = null; ui.gym.fin = false; render(); break;
+      case 'gym-prev': ui.gym.i = Math.max(0, ui.gym.i - 1); ui.gym.s = null; ui.gym.fin = false; render(); break;
+      case 'gym-next': ui.gym.i = Math.min(state.draft.items.length - 1, ui.gym.i + 1); ui.gym.s = null; ui.gym.fin = false; render(); break;
+      case 'gym-set': ui.gym.s = j; ui.gym.fin = false; render(); break;
+      case 'gym-review': ui.gym.fin = false; ui.gym.i = state.draft.items.length - 1; ui.gym.s = null; render(); break;
+      case 'gym-adj': gymAdjust(el.dataset.f, +el.dataset.d); break;
+      case 'gym-step': var gsi = state.draft.items[ui.gym.i]; state.stepBy[gsi.ex] = +el.dataset.v; save(); render(); break;
+      case 'gym-addset': var gai = state.draft.items[ui.gym.i], gal = gai.sets[gai.sets.length - 1];
+        gai.sets.push({ w: '', r: '', rpe: '', done: false, pw: gal ? (gal.w || gal.pw) : '', pr: gal ? (gal.r || gal.pr) : '' }); ui.gym.s = gai.sets.length - 1; save(); render(); break;
+      case 'gym-done':
+        var gdi = state.draft.items[ui.gym.i], gdj = gymCur(gdi);
+        if (gdi.sets[gdj] && markSet(ui.gym.i, gdj) === 'on') gymAdvance(gdj);
+        render(); break;
       case 'draft-today': state.draft.date = today(); save(); render(); break;
-      case 'discard': confirmBox('Se perderá el entrenamiento en curso.', 'Descartar', function () { state.draft = null; save(); closeSheet(); render(); }); break;
+      case 'discard': confirmBox('Se perderá el entrenamiento en curso.', 'Descartar', function () { clearUndo(); state.draft = null; save(); closeSheet(); render(); }); break;
       case 'edit-cancel': confirmBox('Se descartarán los cambios de esta sesión.', 'Descartar cambios', function () { state.draft = null; save(); closeSheet(); ui.tab = 'history'; render(); }); break;
       case 'save-session': saveSession(); break;
       case 'um-inc': closeSheet(); markUnmarked(); saveSession(true); break;
@@ -2818,7 +3241,9 @@ var RF = (function () {
       case 'routine-edit': var r = state.routines.filter(function (x) { return x.id === id; })[0];
         if (r) { ui.rEdit = { id: r.id, name: r.name, items: r.items.map(function (q) { return { ex: q.ex, series: String(q.series), reps: q.reps, w: q.w == null ? '' : String(q.w), rpe: q.rpe, notes: q.notes || '', side: !!q.side, rest: q.rest == null ? '' : String(q.rest),
           goalW: q.goal && q.goal.w != null ? String(q.goal.w) : '', goalReps: q.goal && q.goal.reps ? q.goal.reps.join('-') : '', coachNote: q.coachNote || '' }; }) }; render(); } break;
-      case 'routine-del': confirmBox('¿Borrar esta rutina?', 'Borrar', function () { state.routines = state.routines.filter(function (x) { return x.id !== id; }); save(); closeSheet(); render(); }); break;
+      case 'routine-del':
+        var rdi = -1, rdr = null; state.routines.forEach(function (x, k) { if (x.id === id) { rdi = k; rdr = x; } });
+        if (rdr) { state.routines.splice(rdi, 1); save(); render(); pushUndo(function () { state.routines.splice(Math.min(rdi, state.routines.length), 0, rdr); }); } break;
       case 'routine-start': startRoutine(id); break;
       case 'r-add': openPicker(function (exId) { ui.rEdit.items.push({ ex: exId, series: '3', reps: '', w: '', rpe: null, notes: '', side: false, rest: '', goalW: '', goalReps: '', coachNote: '' }); closeSheet(); render(); }); break;
       case 'r-rem': ui.rEdit.items.splice(i, 1); render(); break;
@@ -2848,11 +3273,16 @@ var RF = (function () {
         startReview(parsed); break;
       case 'imp-save': importSave(); break;
       case 'hist-edit': editSession(id); break;
-      case 'hist-del': confirmBox('¿Borrar esta sesión del historial? No se puede deshacer y tus rangos se recalcularán.', 'Borrar sesión', function () { state.sessions = state.sessions.filter(function (s) { return s.id !== id; }); save(); closeSheet(); render(); }); break;
+      case 'hist-del':
+        var hdi = -1, hds = null; state.sessions.forEach(function (x, k) { if (x.id === id) { hdi = k; hds = x; } });
+        if (hds) {
+          state.sessions.splice(hdi, 1); save(); render();
+          pushUndo(function () { state.sessions.splice(Math.min(hdi, state.sessions.length), 0, hds); state.sessions.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); });
+        } break;
       case 'sample': if (state.sessions.length) confirmBox('Ya tienes sesiones. Se añadirán 6 sesiones de ejemplo a las existentes.', 'Añadir', function () { closeSheet(); sampleData(); }); else sampleData(); break;
       case 'export': exportData(); break;
       case 'import': var f = $('#ifile'); if (f) f.click(); break;
-      case 'reset': confirmBox('Se borrarán perfil, sesiones y rutinas. No se puede deshacer.', 'Borrar todo', function () { var lb = state.lastBackup; state = defaultState(); state.lastBackup = lb; RF.setCustom([]); save(); ui.sel = null; ui.rEdit = null; closeSheet(); render(); }); break;
+      case 'reset': confirmBox('Se borrarán perfil, sesiones y rutinas. No se puede deshacer.', 'Borrar todo', function () { clearUndo(); var lb = state.lastBackup; state = defaultState(); state.lastBackup = lb; RF.setCustom([]); save(); ui.sel = null; ui.rEdit = null; closeSheet(); render(); }); break;
     }
   }
   function onInput(ev) {
@@ -2872,6 +3302,13 @@ var RF = (function () {
         if (t.dataset.rf === 'side') render();
         else if (t.dataset.rf === 'goalReps') t.classList.toggle('bad', t.value.trim() !== '' && !RF.parseRepsList(t.value));
       }
+      return;
+    }
+    if (t.dataset && t.dataset.gf && state.draft) {
+      var git = state.draft.items[+t.dataset.i];
+      if (!git || !git.sets[+t.dataset.s]) return;
+      git.sets[+t.dataset.s][t.dataset.gf] = t.value; save();
+      var ggl = $('#ggoal'); if (ggl) ggl.innerHTML = goalInner(git);
       return;
     }
     if (t.dataset && t.dataset.f && state.draft) {
@@ -2895,13 +3332,16 @@ var RF = (function () {
       if (key === 'timer' && !t.checked) stopRest();
       save(); return;
     }
-    if (t.id === 'ifile' && t.files && t.files[0]) { importData(t.files[0]); t.value = ''; }
+    if ((t.id === 'ifile' || t.id === 'cfile') && t.files && t.files[0]) { importData(t.files[0]); t.value = ''; }
   }
 
   /* ---------- arranque ---------- */
+  // Gancho para tests/run.js (en el navegador no existe): expone funciones puras sin tocar el DOM.
+  if (typeof __RF_TEST__ === 'function') { __RF_TEST__({ normalize: normalize, defaultState: defaultState }); return; }
   load();
   fixDraftDate();
-  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* sin soporte */ }
+  checkPersist();
+  if (state.gymOn) { ui.tab = 'train'; gymReset(); }
   document.addEventListener('toggle', function (ev) {
     var t = ev.target; if (t && t.classList && t.classList.contains('grp')) ui.open[t.dataset.m] = t.open;
   }, true);
@@ -2911,6 +3351,7 @@ var RF = (function () {
   document.addEventListener('change', onChange);
   document.addEventListener('visibilitychange', function () { tickTimer(); syncWakeLock(); });
   render();
+  if (corrupt) showCorrupt();
 })();
 </script>
 <script>

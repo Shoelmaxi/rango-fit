@@ -1,0 +1,271 @@
+#!/usr/bin/env node
+/* Tests de Rango Fit sin dependencias: node tests/run.js
+   Extrae los scripts de index.html y los ejecuta con vm (el nucleo expone window.RF / module.exports;
+   el script de UI expone normalize() mediante el gancho __RF_TEST__ sin tocar el DOM). */
+'use strict';
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var scripts = []; html.replace(/<script>([\s\S]*?)<\/script>/g, function (_, c) { scripts.push(c); return ''; });
+
+var results = [], failed = 0;
+function test(name, fn) {
+  try { fn(); results.push(name); console.log('✓ ' + name); }
+  catch (e) { failed++; console.log('✗ ' + name + ': ' + (e && e.message ? e.message : e)); }
+}
+function skip(name, why) { console.log('- ' + name + ' (se salta: ' + why + ')'); }
+function eq(a, b, msg) { if (a !== b) throw new Error((msg ? msg + ': ' : '') + 'esperado ' + JSON.stringify(b) + ', obtenido ' + JSON.stringify(a)); }
+function ok(c, msg) { if (!c) throw new Error(msg || 'condicion falsa'); }
+function near(a, b, msg, tol) { if (!(Math.abs(a - b) <= (tol || 1e-6))) throw new Error((msg ? msg + ': ' : '') + 'esperado ~' + b + ', obtenido ' + a); }
+function deepEq(a, b, msg) { var x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) throw new Error((msg ? msg + ': ' : '') + 'esperado ' + y + ', obtenido ' + x); }
+
+/* ---- carga de scripts ---- */
+var RF, UI = {};
+test('index.html tiene 3 scripts y los 3 compilan; sw.js compila', function () {
+  eq(scripts.length, 3, 'numero de scripts');
+  scripts.forEach(function (c, i) { new vm.Script(c, { filename: 'index.html#script' + (i + 1) }); });
+  new vm.Script(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), { filename: 'sw.js' });
+  new Function(scripts[0]); new Function(scripts[1]); new Function(scripts[2]);
+});
+var ctx = { module: { exports: {} }, console: console, __RF_TEST__: function (o) { UI = o; } };
+vm.createContext(ctx);
+try {
+  vm.runInContext(scripts[0], ctx, { filename: 'nucleo' });
+  RF = ctx.module.exports;
+  vm.runInContext(scripts[1], ctx, { filename: 'ui' });
+} catch (e) { console.log('✗ carga de scripts: ' + e.message); process.exit(1); }
+ok(RF && RF.epley, 'nucleo cargado'); ok(UI.normalize, 'gancho de UI cargado');
+
+/* ---- helpers ---- */
+function sess(date, exs, extra) {
+  var s = { id: 's' + date + (extra && extra.id || ''), date: date, routine: '', bw: 80, exercises: exs.map(function (e) { return { ex: e[0], sets: e[1].map(function (x) { return { w: x[0], r: x[1] }; }) }; }) };
+  if (extra) Object.keys(extra).forEach(function (k) { s[k] = extra[k]; });
+  return s;
+}
+function profileState(sessions, extra) {
+  var st = { v: 3, profile: { sex: 'H', weight: 80, age: 30, unit: 'kg', goal: 'hipertrofia' }, sessions: sessions || [], routines: [], custom: [], draft: null, bwLog: [{ date: '2025-01-01', kg: 80 }], resets: {}, settings: {} };
+  if (extra) Object.keys(extra).forEach(function (k) { st[k] = extra[k]; });
+  return st;
+}
+
+/* ---- 1RM, rangos ---- */
+test('epley: formula, tope de 12 reps y 1 rep', function () {
+  near(RF.epley(100, 10), 100 * (1 + 10 / 30), 'epley 100x10');
+  near(RF.epley(100, 12), 140, 'epley 100x12');
+  near(RF.epley(100, 30), 140, 'tope 12 (30 reps = 12)');
+  eq(RF.epley(100, 1), 100, '1 rep');
+  eq(RF.epley(0, 5), 0, 'sin peso'); eq(RF.epley(100, 101), 0, 'mas de 100 reps');
+});
+test('setE1RM: por lado duplica, peso corporal suma el cuerpo', function () {
+  var banca = RF.byId.banca, dom = RF.byId.dominadas;
+  near(RF.setE1RM(banca, { w: 50, r: 8 }, 80, true), 100 * (1 + 8 / 30), 'side');
+  near(RF.setE1RM(banca, { w: 50, r: 8, side: true }, 80), 100 * (1 + 8 / 30), 'side en la serie');
+  near(RF.setE1RM(banca, { w: 50, r: 20 }, 80), 50 * (1 + 12 / 30), 'tope 12');
+  near(RF.setE1RM(dom, { w: 10, r: 5 }, 80), (80 * dom.bw + 10) * (1 + 5 / 30), 'peso corporal');
+  eq(RF.setE1RM(dom, { w: 10, r: 5 }, 80, true), RF.setE1RM(dom, { w: 10, r: 5 }, 80), 'side no aplica a peso corporal');
+});
+test('scoreFromRatio / rankInfo: nudos, tope y etiquetas', function () {
+  var std = RF.byId.banca.stdH;
+  eq(RF.scoreFromRatio(0, std), 0); near(RF.scoreFromRatio(std[0], std), 15, 'principiante = 15');
+  near(RF.scoreFromRatio(std[2], std), 50, 'intermedio = 50'); near(RF.scoreFromRatio(std[4], std), 85, 'elite = 85');
+  eq(RF.scoreFromRatio(std[4] * 5, std), 100, 'tope 100');
+  ok(RF.scoreFromRatio(1.0, std) > RF.scoreFromRatio(0.9, std), 'monotona');
+  var r0 = RF.rankInfo(0), r100 = RF.rankInfo(100);
+  eq(r0.label, RF.RANKS[0].name + ' III', 'rango minimo'); eq(r0.level, 0);
+  eq(r100.level, 20, 'nivel maximo'); eq(r100.next, null); eq(r100.label, RF.RANKS[6].name + ' I');
+  eq(RF.rankInfo(50).rank, Math.floor(RF.levelOf(50) / 3));
+});
+
+/* ---- musculos y general ---- */
+function exScoreOf(sessions, id) { return RF.computeAll(sessions, 80, 'H').ex[id].score; }
+test('muscleStats: principal = promedio de los 2 mejores ejercicios', function () {
+  var S = [sess('2025-02-01', [['banca', [[100, 5]]], ['banca_inc', [[70, 5]]], ['pecho_maq', [[40, 8]]]])];
+  var c = RF.computeAll(S, 80, 'H'), pecho = c.muscles.filter(function (m) { return m.id === 'pecho'; })[0];
+  var sc = ['banca', 'banca_inc', 'pecho_maq'].map(function (id) { return c.ex[id].score; }).sort(function (a, b) { return b - a; });
+  near(pecho.score, (sc[0] + sc[1]) / 2, 'promedio de los 2 mejores');
+  eq(pecho.items.filter(function (i) { return i.counts; }).length, 2, 'solo 2 cuentan');
+  eq(pecho.sec, false);
+});
+test('muscleStats: sin principal, el secundario cuenta al 70%', function () {
+  var S = [sess('2025-02-01', [['banca', [[100, 5]]]])];
+  var c = RF.computeAll(S, 80, 'H'), tri = c.muscles.filter(function (m) { return m.id === 'triceps'; })[0];
+  near(tri.score, c.ex.banca.score * 0.7, 'banca (0,5 en triceps) x 0,7');
+  eq(tri.sec, true, 'marcado como via secundario');
+});
+test('muscleStats: solo secundario < 0,5 no da rango', function () {
+  var S = [sess('2025-02-01', [['banca', [[100, 5]]]])];
+  var c = RF.computeAll(S, 80, 'H'), ho = c.muscles.filter(function (m) { return m.id === 'hombros'; })[0];
+  eq(ho.score, null, 'hombros (0,4) sin rango'); eq(ho.only2, true, 'aparece como "solo secundario"');
+});
+test('computeAll: general = suma de los 12 / 12 y provisional', function () {
+  var S = [sess('2025-02-01', [['banca', [[100, 5]]]])];
+  var c = RF.computeAll(S, 80, 'H'), sum = 0, n = 0;
+  c.muscles.forEach(function (m) { if (m.score !== null) { sum += m.score; n++; } });
+  eq(c.overall.total, 12); eq(c.overall.count, n); near(c.overall.score, sum / 12, 'general /12'); near(c.overall.ranked, sum / n, 'promedio de los rankeados');
+  eq(c.overall.provisional, true, 'provisional con < 12');
+  eq(RF.computeAll([], 80, 'H').overall.score, null, 'sin datos');
+});
+test('checkJump: salto 1,5x sobre el mejor previo', function () {
+  var S = [sess('2025-01-01', [['banca', [[60, 8]]]])], prev = RF.setE1RM(RF.byId.banca, { w: 60, r: 8 }, 80);
+  ok(RF.checkJump(S, 'banca', [{ w: 100, r: 8 }], 80, null, false, 'H'), 'salto grande avisa');
+  eq(RF.checkJump(S, 'banca', [{ w: 70, r: 8 }], 80, null, false, 'H'), null, 'progreso normal no avisa');
+  var j = RF.checkJump(S, 'banca', [{ w: 100, r: 8 }], 80, null, false, 'H'); near(j.prev, prev, 'prev'); ok(!j.first);
+});
+test('checkJump: primer registro por encima de la elite avisa', function () {
+  var j = RF.checkJump([], 'banca', [{ w: 200, r: 5 }], 80, null, false, 'H');
+  ok(j && j.first, 'primer registro absurdo avisa');
+  eq(RF.checkJump([], 'banca', [{ w: 60, r: 8 }], 80, null, false, 'H'), null, 'primer registro normal no avisa');
+});
+
+/* ---- metas ---- */
+test('meta por defecto: tope del rango de reps x series', function () {
+  deepEq(RF.defaultGoal({ reps: '6-8', series: 4, w: 20 }), { w: 20, reps: [8, 8, 8, 8] });
+  deepEq(RF.goalOf({ reps: '6-8', series: 4, w: 20 }), { w: 20, reps: [8, 8, 8, 8] });
+  deepEq(RF.goalOf({ reps: '6-8', series: 4, w: 20, goal: { w: 22.5, reps: [8, 8, 7, 6] } }), { w: 22.5, reps: [8, 8, 7, 6] });
+  eq(RF.goalOf({ series: 3 }), null, 'sin reps no hay meta');
+});
+test('meta en notas: "Meta: 8-8-8-8" se extrae y se limpia de las notas', function () {
+  var r = RF.extractGoalFromNotes('Peso por lado. Meta: 8-8-8-8. Descanso 2-3 min');
+  deepEq(r.reps, [8, 8, 8, 8]); ok(!/meta/i.test(r.notes), 'notas sin "Meta"'); ok(/Peso por lado/.test(r.notes) && /Descanso/.test(r.notes), 'resto de la nota intacto');
+  eq(RF.extractGoalFromNotes('solo tecnica').reps, null);
+  deepEq(RF.extractGoalFromNotes('meta 10x10x10').reps, [10, 10, 10]);
+});
+test('evalGoal: 2 de 4 series cumplidas no es meta cumplida', function () {
+  var g = { w: 20, reps: [8, 8, 8, 8] };
+  var r = RF.evalGoal(g, [{ w: 20, r: 8 }, { w: 20, r: 8 }, { w: 20, r: 6 }, { w: 15, r: 8 }]);
+  eq(r.done, 2); eq(r.total, 4); eq(r.met, false);
+  eq(RF.evalGoal(g, [{ w: 20, r: 8 }, { w: 22.5, r: 9 }, { w: 20, r: 8 }, { w: 20, r: 8 }]).met, true, 'cumple (peso/reps mayores valen)');
+  eq(RF.evalGoal(g, [{ w: 20, r: 8, done: false }, { w: 20, r: 8 }, { w: 20, r: 8 }, { w: 20, r: 8 }]).done, 3, 'serie no marcada no cuenta');
+});
+
+/* ---- importar rutinas ---- */
+var FIXTURE = JSON.stringify({ rutinas: [
+  { nombre: 'Día 1 - Pecho + Espalda A', ejercicios: [
+    { ejercicio: 'Press de pecho en máquina', series: 4, reps: '6-8', peso: 20, por_lado: true, rpe: 8, notas: 'Peso por lado. Meta: 8-8-8-8. Descanso 2-3 min' },
+    { ejercicio: 'Jalón al pecho en polea', series: 4, reps: '8-10', rpe: 8, notas: 'Meta: 10-10-10-10. Descanso 2 min' },
+    { ejercicio: 'Press inclinado en Smith', series: 3, reps: '8-10', peso: 15 },
+    { ejercicio: 'Remo en T', series: 3, reps: '8-10', peso: 25 },
+    { ejercicio: 'Pec deck', series: 3, reps: '10-12', peso: 25, notas: 'Meta: 12-12-12' } ] },
+  { nombre: 'Día 2 - Hombros + Brazos A', ejercicios: [
+    { ejercicio: 'Press militar en máquina', series: 3, reps: '8-10', peso: 10 },
+    { ejercicio: 'Elevaciones laterales', series: 4, reps: '12-15', peso: 8 },
+    { ejercicio: 'Pec deck reverso', series: 3, reps: '12-15', peso: 25 },
+    { ejercicio: 'Extensión de tríceps en polea', series: 3, reps: '10-12' },
+    { ejercicio: 'Curl martillo en polea', series: 3, reps: '10-12' } ] } ] });
+test('parseRoutines/matchRoutines: fixture embebido (2 rutinas, 10 ejercicios, score >= 0,75)', function () {
+  var p = RF.matchRoutines(RF.parseRoutines(FIXTURE), RF.all());
+  eq(p.routines.length, 2); eq(p.routines[0].ejercicios.length + p.routines[1].ejercicios.length, 10);
+  p.routines.forEach(function (r) { r.ejercicios.forEach(function (e) { ok(e.match.score >= 0.75, e.raw + ' score ' + e.match.score); }); });
+  var e0 = p.routines[0].ejercicios[0];
+  eq(e0.match.id, 'pecho_maq'); eq(e0.side, true); deepEq(e0.goal.reps, [8, 8, 8, 8]); eq(e0.goal.w, 20); ok(!/meta/i.test(e0.notas));
+  eq(e0.rest, 120, 'descanso 2-3 min -> 120 s');
+});
+var maxiPath = path.join(root, 'rutina-maxi.json');
+if (fs.existsSync(maxiPath)) {
+  test('parseRoutines/matchRoutines: rutina-maxi.json (36 ejercicios, score >= 0,75)', function () {
+    var p = RF.matchRoutines(RF.parseRoutines(fs.readFileSync(maxiPath, 'utf8')), RF.all()), n = 0;
+    p.routines.forEach(function (r) { r.ejercicios.forEach(function (e) { n++; ok(e.match.score >= 0.75, e.raw + ' score ' + e.match.score); }); });
+    eq(n, 36);
+  });
+} else skip('rutina-maxi.json', 'el archivo no existe (esta en .gitignore)');
+test('matchExercise: 15 nombres conocidos', function () {
+  var cases = [['Bench press', 'banca'], ['Squat', 'sentadilla'], ['Deadlift', 'muerto'], ['Pull ups', 'dominadas'], ['Lat pulldown', 'jalon'],
+    ['Barbell curl', 'curl_barra'], ['Lateral raises', 'lateral'], ['Hip thrust', 'hipthrust'], ['Overhead press', 'militar'], ['Romanian deadlift', 'rumano'],
+    ['Sentadilla hack', 'hack'], ['Gemelos de pie', 'gemelo_pie'], ['Press de pecho en máquina', 'pecho_maq'], ['Pec deck', 'pec_deck'], ['Remo en T', 'remo_t']];
+  cases.forEach(function (c) { var m = RF.matchExercise(c[0], RF.all()); eq(m.id, c[1], c[0]); ok(m.score >= 0.5, c[0] + ' score ' + m.score); });
+});
+
+/* ---- respuesta del entrenador ---- */
+var ENTRY = '{"rutina":"Día 1","comentario":"Buen día","ejercicios":[{"ejercicio":"Press de pecho en máquina","meta":{"peso":22.5,"reps":[8,8,8,8]},"por_lado":true,"descanso":"2-3 min","notas":"pausa 1 s"}]}';
+test('parseCoach: con envoltura {proxima_sesion:{...}} dentro de texto y fences', function () {
+  var p = RF.parseCoach('Muy buena sesión.\n```json\n{"proxima_sesion":' + ENTRY + '}\n```\nFin');
+  eq(p.routine, 'Día 1'); eq(p.comment, 'Buen día'); eq(p.ejercicios.length, 1);
+  var e = p.ejercicios[0]; eq(e.goal.w, 22.5); deepEq(e.goal.reps, [8, 8, 8, 8]); eq(e.side, true); eq(e.rest, 120); eq(e.has.goal, true);
+});
+test('parseCoach: sin envoltura', function () {
+  var p = RF.parseCoach(ENTRY); eq(p.routine, 'Día 1'); eq(p.ejercicios[0].goal.w, 22.5);
+});
+test('parseCoach: meta como objeto, como string y como lista', function () {
+  function one(meta) { return RF.parseCoach(JSON.stringify({ rutina: 'X', ejercicios: [{ ejercicio: 'Pec deck', meta: meta }] })).ejercicios[0].goal; }
+  deepEq(one({ peso: 30, reps: [12, 12, 12] }), { w: 30, reps: [12, 12, 12] });
+  deepEq(one('10-10-10-10'), { w: null, reps: [10, 10, 10, 10] }, 'string');
+  deepEq(one([8, 8, 8]), { w: null, reps: [8, 8, 8] }, 'lista');
+});
+test('parseCoachAll: array de proxima_sesion (una por rutina) y objeto', function () {
+  var two = '{"proxima_sesion":[' + ENTRY + ',' + ENTRY.replace('Día 1', 'Día 2').replace('Press de pecho en máquina', 'Pec deck') + ']}';
+  var all = RF.parseCoachAll('Resumen de la semana\n```json\n' + two + '\n```');
+  eq(all.length, 2); eq(all[0].routine, 'Día 1'); eq(all[1].routine, 'Día 2'); eq(all[1].ejercicios[0].raw, 'Pec deck');
+  eq(RF.parseCoachAll('{"proxima_sesion":' + ENTRY + '}').length, 1);
+  eq(RF.parseCoach(two).routine, 'Día 1', 'parseCoach devuelve la primera');
+  eq(RF.parseCoachAll('nada de json por aqui').length, 0); eq(RF.parseCoach('{"a":1}'), null);
+});
+
+/* ---- exportaciones ---- */
+function exportState(met) {
+  var goal = { w: 20, reps: [8, 8, 8, 8] };
+  var s = sess('2025-03-03', [['pecho_maq', met ? [[20, 8], [20, 8], [20, 8], [20, 8]] : [[20, 8], [20, 8], [20, 6], [17.5, 8]]]], { routine: 'Día 1' });
+  s.exercises[0].goal = goal; s.exercises[0].side = true;
+  return profileState([sess('2025-02-24', [['pecho_maq', [[17.5, 8], [17.5, 8], [17.5, 8]]]], { routine: 'Día 1' }), s]);
+}
+test('buildExport: meta cumplida', function () {
+  var r = RF.buildExport(UI.normalize(exportState(true)), '2025-03-03', '', { coach: true }), e = r.obj.ejercicios[0];
+  eq(e.meta_cumplida, true); eq(e.series_cumplidas, '4/4'); eq(r.obj.resumen.metas_cumplidas.cumplidas, 1);
+  ok(/✅ meta cumplida/.test(r.md), 'md marca la meta cumplida'); ok(/"proxima_sesion"/.test(r.obj.instrucciones_respuesta));
+});
+test('buildExport: meta no cumplida, y sin coach no trae instrucciones', function () {
+  var r = RF.buildExport(UI.normalize(exportState(false)), '2025-03-03', '', { coach: false }), e = r.obj.ejercicios[0];
+  eq(e.meta_cumplida, false); eq(e.series_cumplidas, '2/4'); eq(r.obj.resumen.metas_cumplidas.cumplidas, 0);
+  ok(/no cumplida/.test(r.md)); eq(r.obj.instrucciones_respuesta, undefined);
+  eq(RF.buildExport(UI.normalize(exportState(true)), '2025-03-04', ''), null, 'sin sesiones ese dia');
+});
+test('buildWeekExport: 2 sesiones en la semana, instrucciones con lista y semana vacia = null', function () {
+  var st = UI.normalize(profileState([
+    sess('2025-02-24', [['banca', [[60, 8], [60, 8]]]], { routine: 'Día 1' }),
+    sess('2025-03-03', [['pecho_maq', [[20, 8], [20, 8], [20, 8], [20, 8]]]], { routine: 'Día 1' }),
+    sess('2025-03-05', [['pec_deck', [[25, 12], [25, 12]]]], { routine: 'Día 2' })]));
+  st.sessions[1].exercises[0].goal = { w: 20, reps: [8, 8, 8, 8] };
+  var r = RF.buildWeekExport(st, '2025-03-05', 'ok?', { coach: true });
+  eq(r.obj.semana.desde, '2025-03-03'); eq(r.obj.semana.hasta, '2025-03-09'); eq(r.obj.sesiones.length, 2); eq(r.obj.resumen.sesiones, 2);
+  eq(r.obj.resumen.metas_cumplidas.cumplidas, 1); ok(r.obj.resumen.por_musculo.length > 0, 'musculos');
+  ok(/"proxima_sesion":\[/.test(r.obj.instrucciones_respuesta), 'lista de proxima_sesion'); ok(/Día 1/.test(r.obj.instrucciones_respuesta) && /Día 2/.test(r.obj.instrucciones_respuesta));
+  ok(/Resumen semanal 2025-03-03/.test(r.md)); eq(JSON.parse(r.json).tipo, 'resumen_semanal');
+  eq(RF.buildWeekExport(st, '2025-03-17', ''), null, 'semana sin sesiones');
+  // la instruccion semanal se puede leer con el propio parser (ida y vuelta)
+  var parsed = RF.parseCoachAll(r.obj.instrucciones_respuesta); eq(parsed.length, 2, 'ejemplo de instrucciones parseable: una por rutina');
+});
+
+/* ---- normalize (script de UI) ---- */
+var V1 = { v: 1, profile: { sex: 'H', weight: 75, age: 28, unit: 'kg', goal: '' },
+  sessions: [{ id: 'a', date: '2024-05-01', exercises: [{ ex: 'banca', sets: [{ w: 60, r: 8 }, { w: 60, r: 7 }] }] }],
+  routines: [{ id: 'r1', name: 'Empuje', exs: ['banca', 'militar'] }], custom: [], draft: null };
+test('normalize: estado v1 antiguo (sin bw, rutinas con exs) se migra', function () {
+  var n = UI.normalize(JSON.parse(JSON.stringify(V1)));
+  eq(n.v, 3); eq(n.sessions[0].bw, 75, 'sin bw -> el del perfil'); eq(n.sessions[0].exercises[0].sets.length, 2);
+  eq(n.routines[0].items.length, 2); eq(n.routines[0].items[0].series, 3); eq(n.routines[0].items[0].ex, 'banca');
+  eq(n.bwLog.length, 1); eq(n.bwLog[0].kg, 75); eq(n.bwLog[0].date, '2024-05-01', 'registro de peso en la primera sesion');
+  deepEq(n.stepBy, {}); eq(n.gymOn, false);
+});
+test('normalize: estado actual (round-trip idempotente) conserva pasos y modo gimnasio', function () {
+  var cur = profileState([sess('2025-03-03', [['banca', [[60, 8]]]], { routine: 'Día 1' })], {
+    routines: [{ id: 'r1', name: 'Día 1', items: [{ ex: 'banca', series: 4, reps: '6-8', w: 60, goal: { w: 60, reps: [8, 8, 8, 8] } }], next: null, lastNext: null }],
+    stepBy: { banca: 5, nope: 3, militar: -1 }, lastBackup: '2025-03-01',
+    draft: { date: '2025-03-04', routine: 'Día 1', rid: 'r1', sug: null, editId: '', items: [{ ex: 'banca', notes: '', sets: [{ w: '', r: '', pw: '60', pr: '8', done: false }] }] }, gymOn: true });
+  var a = UI.normalize(JSON.parse(JSON.stringify(cur)));
+  var b = UI.normalize(JSON.parse(JSON.stringify(a)));
+  deepEq(b, a, 'idempotente');
+  deepEq(a.stepBy, { banca: 5 }, 'pasos invalidos descartados'); eq(a.gymOn, true); eq(a.lastBackup, '2025-03-01'); eq(a.routines[0].items[0].goal.reps.length, 4);
+  eq(UI.normalize(Object.assign({}, JSON.parse(JSON.stringify(cur)), { draft: null })).gymOn, false, 'modo gimnasio sin entrenamiento en curso se apaga');
+});
+test('normalize: basura NO lanza, devuelve un estado vacio valido (el bloqueo por datos ilegibles lo decide load() con JSON.parse/no-objeto)', function () {
+  [null, undefined, 5, 'texto', true, [], [1, 2], {}, { sessions: 5, routines: 'x', draft: 7, profile: 'x', settings: 3 },
+    { profile: { sex: 'Z', weight: 'abc' }, sessions: [null, { date: 'mal' }, { date: '2025-01-01', exercises: [null, { ex: 'no', sets: 3 }] }], routines: [null, { items: 'x' }] }
+  ].forEach(function (g, i) {
+    var n; try { n = UI.normalize(g); } catch (e) { throw new Error('caso ' + i + ' lanzo: ' + e.message); }
+    eq(n.v, 3, 'caso ' + i + ' v'); ok(Array.isArray(n.sessions) && Array.isArray(n.routines) && Array.isArray(n.bwLog), 'caso ' + i + ' arrays');
+    eq(n.sessions.length, 0, 'caso ' + i + ' sesiones'); eq(n.profile, null, 'caso ' + i + ' perfil');
+  });
+});
+
+/* ---- resumen ---- */
+console.log('\n' + (results.length) + ' pruebas correctas, ' + failed + ' fallidas');
+process.exit(failed ? 1 : 0);
