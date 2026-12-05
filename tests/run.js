@@ -266,6 +266,57 @@ test('normalize: basura NO lanza, devuelve un estado vacio valido (el bloqueo po
   });
 });
 
+
+/* ---- catalogo nuevo y ejercicios por tiempo ---- */
+test('catalogo: ids nuevos existen; sin estandares quedan en null', function () {
+  ['hipthrust_maq', 'remo_sent_maq', 'jalon_maq', 'inc_mc', 'patada_pol', 'stepup_mc', 'crunch_bici', 'plancha', 'plancha_lat'].forEach(function (id) { ok(RF.byId[id], 'falta ' + id); });
+  deepEq(RF.byId.jalon_maq.stdH, RF.byId.jalon.stdH, 'jalon_maq copia std'); deepEq(RF.byId.jalon_maq.m, RF.byId.jalon.m);
+  eq(RF.byId.plancha.stdH, null); eq(RF.byId.plancha.stdM, null); eq(RF.byId.crunch_bici.stdH, null); eq(RF.byId.crunch_bici.time, undefined);
+  eq(RF.byId.plancha.time, true); eq(RF.byId.plancha_lat.time, true);
+});
+test('matchExercise: sinonimos nuevos apuntan al id correcto y no rompen los actuales', function () {
+  [['Plancha', 'plancha'], ['Plancha frontal', 'plancha'], ['Plancha lateral (cada lado)', 'plancha_lat'], ['Crunch bicicleta', 'crunch_bici'],
+    ['Abdominales bicicleta', 'crunch_bici'], ['Patada de glúteo en polea o máquina', 'patada_pol'], ['Step-ups con mancuernas', 'stepup_mc'],
+    ['Subida al cajón', 'stepup_mc'], ['Máquina de hip thrust', 'hipthrust_maq'], ['Remo sentado (disco)', 'remo_sent_maq'], ['Jalón al pecho (disco)', 'jalon_maq'],
+    ['Press inclinado con mancuernas', 'inc_mc'], ['Jalón al pecho en polea', 'jalon'], ['Press inclinado con barra', 'banca_inc'], ['Hip thrust', 'hipthrust'],
+    ['Remo en polea baja', 'remo_polea']].forEach(function (c) {
+    var m = RF.matchExercise(c[0]); eq(m.id, c[1], c[0]); ok(m.score >= 0.5, c[0] + ' score ' + m.score);
+  });
+});
+test('ejercicio por tiempo: sin 1RM, volumen ni rango; expone bestSec', function () {
+  var pl = RF.byId.plancha;
+  eq(RF.setE1RM(pl, { w: 0, r: 45 }, 80), 0); eq(RF.setVolume(pl, { w: 0, r: 45 }, 80), 0);
+  var S = [sess('2025-02-01', [['plancha', [[0, 45], [0, 60], [0, 40]]]])];
+  var st = RF.exerciseStats(S, 80, 'H').plancha;
+  eq(st.bestSec, 60); eq(st.score, null); eq(st.best, 0);
+  eq(RF.checkJump(S, 'plancha', [{ w: 0, r: 600 }], 80, null, false, 'H'), null, 'sin salto de 1RM');
+  eq(RF.computeAll(S, 80, 'H').overall.count, 0, 'no da rango a ningun musculo');
+});
+test('fmtGoal/evalGoal de tiempo: segundos sin kg', function () {
+  var g = { w: null, reps: [45, 45, 45] }, t = RF.fmtGoal(g, false, null, true);
+  eq(t, '45 s · 45 s · 45 s'); ok(!/kg/.test(t), 'sin kg');
+  var ev = RF.evalGoal(g, [{ w: 0, r: 45 }, { w: 0, r: 50 }, { w: 0, r: 40 }], true);
+  eq(ev.done, 2); eq(ev.met, false);
+});
+test('buildExport con plancha muestra segundos', function () {
+  var st = UI.normalize(profileState([sess('2025-03-03', [['plancha', [[0, 45], [0, 50], [0, 40]]], ['banca', [[60, 8]]]])]));
+  eq(st.sessions[0].exercises.length, 2, 'la plancha sobrevive a normalize');
+  var r = RF.buildExport(st, '2025-03-03', '', { coach: true });
+  ok(/3 series: 45 s, 50 s, 40 s/.test(r.md), r.md.match(/.*series: 45.*/));
+  eq(r.obj.ejercicios[0].mejor_segundos, 50 > 45 ? 50 : 45); ok(r.json.indexOf('"segundos"') > 0);
+  var w = RF.buildWeekExport(st, '2025-03-03', '', { coach: false });
+  ok(/50 s/.test(w.md), 'semana');
+});
+test('personalizado type time queda con time:true y normalize lo conserva', function () {
+  var st = UI.normalize(profileState([], { custom: [{ id: 'c_abc1', name: 'Hollow hold', muscle: 'abdomen', type: 'time', like: 'banca' }] }));
+  eq(st.custom[0].type, 'time');
+  var ex = RF.byId.c_abc1; eq(ex.time, true); eq(ex.equip, 'Peso corporal'); eq(ex.stdH, null); eq(ex.bw, 0);
+  var n = UI.normalize(profileState([sess('2025-03-03', [['c_abc1', [[0, 30]]]])], { custom: [{ id: 'c_abc1', name: 'Hollow hold', muscle: 'abdomen', type: 'time' }] }));
+  eq(n.sessions[0].exercises[0].sets[0].r, 30);
+  RF.setCustom([]);
+});
+test('importPrompt explica los segundos de las planchas', function () { ok(/SEGUNDOS/.test(RF.importPrompt())); });
+
 /* ---- resumen ---- */
 console.log('\n' + (results.length) + ' pruebas correctas, ' + failed + ' fallidas');
 process.exit(failed ? 1 : 0);
