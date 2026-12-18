@@ -1,5 +1,5 @@
 // Rango Fit service worker: caché para uso sin conexión (stale-while-revalidate).
-const CACHE = 'rangofit-v9';
+const CACHE = 'rangofit-v10';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 // Sin skipWaiting automático: la app muestra "Nueva versión disponible" y envía el mensaje.
 self.addEventListener('install', e => {
@@ -23,4 +23,12 @@ self.addEventListener('fetch', e => {
     if (cached) { e.waitUntil(net.catch(() => {})); return cached; }
     return net.catch(() => cache.match('./index.html'));
   })));
+});
+// Al tocar la notificación de descanso, vuelve a la app abierta (o la abre).
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('./');
+  }));
 });

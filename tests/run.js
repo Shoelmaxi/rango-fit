@@ -317,6 +317,116 @@ test('personalizado type time queda con time:true y normalize lo conserva', func
 });
 test('importPrompt explica los segundos de las planchas', function () { ok(/SEGUNDOS/.test(RF.importPrompt())); });
 
+
+/* ---- estancamiento, discos, diffs de tiempo, normalize nuevo ---- */
+function bancaSess(dates, w) { return dates.map(function (d, i) { return sess(d, [['banca', [[Array.isArray(w) ? w[i] : w, 8]]]]); }); }
+test('stagnation: menos de 4 sesiones no alerta', function () {
+  var r = RF.stagnation(bancaSess(['2025-03-01', '2025-03-08', '2025-03-15'], 60), 'banca', { bw: 80 });
+  eq(r.stalled, false); eq(r.sessions, 3);
+});
+test('stagnation: 4 sesiones sin mejorar = estancado', function () {
+  var r = RF.stagnation(bancaSess(['2025-03-01', '2025-03-08', '2025-03-15', '2025-03-22'], [70, 60, 60, 60]), 'banca', { bw: 80 });
+  eq(r.stalled, true); eq(r.sessions, 4); ok(r.best >= r.recentBest, 'mejor previo >= reciente'); eq(r.last, '2025-03-22');
+});
+test('stagnation: mejora en las 3 ultimas = no estancado; +0,5% de tolerancia', function () {
+  eq(RF.stagnation(bancaSess(['2025-03-01', '2025-03-08', '2025-03-15', '2025-03-22'], [60, 60, 60, 65]), 'banca', { bw: 80 }).stalled, false);
+  eq(RF.stagnation(bancaSess(['2025-03-01', '2025-03-08', '2025-03-15', '2025-03-22'], [100, 100, 100, 100.3]), 'banca', { bw: 80 }).stalled, true, 'dentro del 0,5%');
+});
+test('stagnation: hueco de mas de 21 dias entre las dos ultimas = sin alerta', function () {
+  eq(RF.stagnation(bancaSess(['2025-02-01', '2025-02-08', '2025-02-15', '2025-03-20'], 60), 'banca', { bw: 80 }).stalled, false);
+  eq(RF.stagnation(bancaSess(['2025-02-01', '2025-02-08', '2025-02-15', '2025-03-08'], 60), 'banca', { bw: 80 }).stalled, true, '21 dias exactos si alerta');
+});
+test('stagnation: ejercicio por tiempo usa los mejores segundos; resets descartan lo anterior', function () {
+  var mk = function (d, sec) { return sess(d, [['plancha', [[0, sec]]]]); };
+  var ss = [mk('2025-03-01', 60), mk('2025-03-08', 50), mk('2025-03-15', 55), mk('2025-03-22', 60)];
+  eq(RF.stagnation(ss, 'plancha', { bw: 80 }).stalled, true);
+  ss.push(mk('2025-03-29', 70)); eq(RF.stagnation(ss, 'plancha', { bw: 80 }).stalled, false, 'mejora');
+  var r = RF.stagnation(bancaSess(['2025-03-01', '2025-03-08', '2025-03-15', '2025-03-22'], [100, 60, 60, 60]), 'banca', { bw: 80, resets: { banca: '2025-03-08' } });
+  eq(r.sessions, 3); eq(r.stalled, false, 'con reset solo cuentan 3 sesiones');
+});
+test('buildExport / semanal: linea de estancado salvo descartado', function () {
+  var st = UI.normalize(profileState(bancaSess(['2025-03-03', '2025-03-10', '2025-03-17', '2025-03-24'], [70, 60, 60, 60])));
+  var r = RF.buildExport(st, '2025-03-24', '', { coach: false });
+  ok(/Estancado \(3 sesiones sin mejorar\)/.test(r.md), 'aparece'); eq(r.obj.ejercicios[0].estancado, true);
+  ok(/Estancado \(3 sesiones sin mejorar\)/.test(RF.buildWeekExport(st, '2025-03-24', '', { coach: false }).md), 'semanal');
+  st.stallDismiss = { banca: '2025-03-24' };
+  ok(!/Estancado/.test(RF.buildExport(st, '2025-03-24', '', { coach: false }).md), 'descartado');
+});
+test('platesFor: 60 kg con barra 20 = 20 por lado; restos', function () {
+  var P = [25, 20, 15, 10, 5, 2.5, 1.25];
+  deepEq(RF.platesFor((60 - 20) / 2, P), { plates: [20], rest: 0 });
+  deepEq(RF.platesFor(21.25, P), { plates: [20, 1.25], rest: 0 });
+  deepEq(RF.platesFor(21.25, [25, 20, 15, 10, 5, 2.5]), { plates: [20], rest: 1.25 }, 'sin 1,25: resto');
+  deepEq(RF.platesFor(1.25, [25, 20, 10, 5, 2.5]), { plates: [], rest: 1.25 }, 'sin disco de 1,25');
+  deepEq(RF.platesFor(46.25, P), { plates: [25, 20, 1.25], rest: 0 });
+  eq(RF.platesFor(0.1 + 0.2, [0.1, 0.2]).rest, 0, 'enteros en gramos');
+});
+test('diff de un ejercicio de tiempo habla de segundos y no de reps ni peso', function () {
+  var old = { ex: 'plancha', series: 3, reps: '30', w: null, side: false }, nw = { ex: 'plancha', reps: '45', w: 20, side: true, goal: { w: 25, reps: [45, 45, 45] } };
+  var f = RF.diffItem(old, nw), txt = f.map(UI.fieldTxt).join(' | ');
+  ok(/45 s/.test(txt), txt); ok(!/reps/.test(txt) && !/kg/.test(txt), 'sin reps ni kg: ' + txt);
+  eq(f.filter(function (x) { return x.k === 'peso' || x.k === 'lado'; }).length, 0);
+  eq(UI.fromTxt(f.filter(function (x) { return x.k === 'reps'; })[0]), '30 s');
+  ok(/reps/.test(UI.fieldTxt(RF.diffItem({ ex: 'banca', series: 3, reps: '6' }, { ex: 'banca', reps: '8' })[0])), 'banca sigue con reps');
+});
+test('normalize conserva settings, plates, barW y stallDismiss (y descarta basura)', function () {
+  var n = UI.normalize(profileState([], { settings: { sound: false, vibrate: false, notifAsked: true }, plates: [20, 10, 5, 0, -3, 'x', 2.5, 10], barW: { banca: 15, militar: 7, nope: 20 }, stallDismiss: { banca: '2025-03-24', sentadilla: 'mal', nope: '2025-01-01' } }));
+  eq(n.settings.sound, false); eq(n.settings.vibrate, false); eq(n.settings.notifAsked, true);
+  deepEq(n.plates, [20, 10, 5, 2.5]); deepEq(n.barW, { banca: 15 }); deepEq(n.stallDismiss, { banca: '2025-03-24' });
+  var d = UI.normalize({}); deepEq(d.plates, [25, 20, 15, 10, 5, 2.5, 1.25]); eq(d.settings.sound, true); deepEq(d.barW, {});
+  deepEq(UI.normalize(JSON.parse(JSON.stringify(n))), n, 'idempotente');
+});
+
+test('normalize conserva font, theme y weekGoal (y vuelve a los valores por defecto con basura)', function () {
+  var n = UI.normalize(profileState([], { settings: { font: 'xl', theme: 'light', weekGoal: 5 } }));
+  eq(n.settings.font, 'xl'); eq(n.settings.theme, 'light'); eq(n.settings.weekGoal, 5);
+  var b = UI.normalize(profileState([], { settings: { font: 'enorme', theme: 'rosa', weekGoal: 9 } }));
+  eq(b.settings.font, 'normal'); eq(b.settings.theme, 'auto'); eq(b.settings.weekGoal, null);
+  var d = UI.normalize({}); eq(d.settings.font, 'normal'); eq(d.settings.theme, 'auto'); eq(d.settings.weekGoal, null);
+  deepEq(UI.normalize(JSON.parse(JSON.stringify(n))), n, 'idempotente');
+});
+test('streak: 0, 3 semanas y semana actual parcial', function () {
+  var today = '2025-03-12'; // miercoles; la semana actual empieza el lunes 2025-03-10
+  eq(RF.streak([], 2, today), 0, 'sin datos');
+  var prev3 = ['2025-03-03', '2025-03-05', '2025-02-24', '2025-02-26', '2025-02-17', '2025-02-19'];
+  eq(RF.streak(prev3.concat(['2025-03-10']), 2, today), 3, 'semana actual parcial (1/2) no suma ni rompe');
+  eq(RF.streak(prev3.concat(['2025-03-10', '2025-03-12']), 2, today), 4, 'la actual suma si ya cumple');
+  eq(RF.streak(prev3.concat(['2025-03-03']), 2, today), 3, 'dias repetidos no cuentan doble');
+  eq(RF.streak(['2025-03-03', '2025-03-05', '2025-02-17', '2025-02-19'], 2, today), 1, 'un hueco corta la racha');
+  eq(RF.streak(['2025-03-03', '2025-03-05'], 2, today), 1, 'solo la anterior');
+  eq(RF.streak(['2025-03-13'], 1, today), 0, 'un dia futuro no cuenta');
+});
+test('calendarWeeks: 12 semanas de 7 dias, la ultima contiene hoy', function () {
+  var today = '2025-03-12', w = RF.calendarWeeks(['2025-03-10', '2025-03-10', '2025-03-03'], today, 12);
+  eq(w.length, 12); w.forEach(function (x) { eq(x.days.length, 7); eq(x.start, RF.weekStart(x.days[0].date)); });
+  var last = w[11]; eq(last.start, '2025-03-10'); eq(last.days[0].date, '2025-03-10'); eq(last.days[6].date, '2025-03-16');
+  ok(last.days.some(function (d) { return d.today && d.date === today; }), 'contiene hoy');
+  eq(last.days[0].n, 2, 'sesiones del dia'); eq(last.count, 1, 'dias entrenados'); eq(last.days[3].future, true); eq(last.days[2].future, false);
+  eq(w[10].count, 1); eq(w[0].start, RF.addDays('2025-03-10', -77));
+});
+test('rankHistory: un punto por fecha distinta, provisional y orden cronologico', function () {
+  var ss = [sess('2025-03-10', [['banca', [[80, 6]]]]), sess('2025-03-03', [['banca', [[60, 8]]]]), sess('2025-03-10', [['sentadilla', [[100, 5]]]], { id: 'x' })];
+  var h = RF.rankHistory(ss, { sex: 'H', weight: 80 }, [{ date: '2025-01-01', kg: 80 }], {});
+  eq(h.length, 2, 'dos fechas distintas'); eq(h[0].date, '2025-03-03'); eq(h[1].date, '2025-03-10');
+  eq(h[0].provisional, true); eq(h[1].provisional, true); ok(h[0].count < 12 && h[1].count < 12);
+  ok(h[0].score > 0 && h[1].score > h[0].score, 'sube con mas cargas'); eq(Object.keys(h[0].muscles).length, 12, '12 musculos por punto');
+  eq(h[0].muscles.cuadriceps, null, 'sin rango en esa fecha: hueco');
+  eq(RF.rankHistory([], { sex: 'H', weight: 80 }, [], {}).length, 0);
+  var s2 = [sess('2025-03-03', [['banca', [[100, 6]]]]), sess('2025-03-10', [['sentadilla', [[100, 5]]]], { id: 'x' })], P = { sex: 'H', weight: 80 };
+  var a = RF.rankHistory(s2, P, [], {}), b = RF.rankHistory(s2, P, [], { banca: '2025-03-08' });
+  near(b[0].score, a[0].score, 'antes del reset igual', 1e-9); ok(b[1].score < a[1].score, 'tras el reset no cuenta la banca anterior');
+});
+test('el token de la nube no entra en el respaldo (backupJson no lee rangofit:gist)', function () {
+  var reads = [], TOKEN = 'ghp_SECRETO_DE_PRUEBA_123';
+  ctx.localStorage = { getItem: function (k) { reads.push(k); return k === UI.GKEY ? JSON.stringify({ token: TOKEN, id: 'abc' }) : null; }, setItem: function () { }, removeItem: function () { } };
+  var st = UI.normalize(profileState([sess('2025-03-03', [['banca', [[60, 8]]]])]));
+  var out = UI.backupJson(st), o = JSON.parse(out);
+  eq(reads.length, 0, 'no lee localStorage'); eq(out.indexOf(TOKEN), -1, 'sin token'); eq(out.indexOf('"token"'), -1);
+  eq(o.meta.sessions, 1); ok(typeof o.meta.savedAt === 'string'); eq(o.sessions.length, 1);
+  eq(/localStorage|rangofit:gist|GKEY/.test(UI.backupJson.toString()), false, 'la funcion no referencia el almacenamiento');
+  eq(UI.normalize(o).sessions.length, 1, 'se puede restaurar con normalize'); delete ctx.localStorage;
+});
+
 /* ---- resumen ---- */
 console.log('\n' + (results.length) + ' pruebas correctas, ' + failed + ' fallidas');
 process.exit(failed ? 1 : 0);
